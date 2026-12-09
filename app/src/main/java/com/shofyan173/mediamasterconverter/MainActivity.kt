@@ -473,7 +473,7 @@ class MainActivity : Activity() {
 
     private fun convertNextVideo() {
         if (videoIndex >= videoQueue.size) {
-            status.text = "Konversi video selesai: $videoSuccess berhasil, $videoFailed gagal."
+            status.text = if (compressVideoQueue) "Kompresi selesai: $videoSuccess berhasil, $videoFailed gagal. Hasil yang lebih besar dari file asli otomatis ditolak." else "Konversi video selesai: $videoSuccess berhasil, $videoFailed gagal."
             activeProcessor = null
             return
         }
@@ -487,7 +487,9 @@ class MainActivity : Activity() {
                 executor.execute {
                     val base = displayName(uri).substringBeforeLast('.', "video")
                     val suffix = if (compressVideoQueue) "_compressed_$index.mp4" else "_converted_$index.mp4"
-                    val copied = copyToChosenFolder(file, "$base$suffix", "video/mp4")
+                    val originalSize = if (compressVideoQueue) runCatching { readVideoInfo(uri).sizeBytes }.getOrDefault(0L) else 0L
+                    val outputIsLarger = compressVideoQueue && originalSize > 0L && file.length() >= originalSize
+                    val copied = if (outputIsLarger) false else copyToChosenFolder(file, "$base$suffix", "video/mp4")
                     file.delete()
                     runOnUiThread {
                         if (copied) videoSuccess++ else videoFailed++
