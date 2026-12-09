@@ -13,6 +13,7 @@ import android.view.ViewGroup
 import android.webkit.MimeTypeMap
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ProgressBar
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -40,6 +41,9 @@ class MainActivity : Activity() {
     private var audioSuccess = 0
     private var audioFailed = 0
     private lateinit var status: TextView
+    private lateinit var fileList: TextView
+    private lateinit var progressLabel: TextView
+    private lateinit var progressBar: ProgressBar
     private val preferences by lazy { getSharedPreferences("media_master_settings", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -76,10 +80,19 @@ class MainActivity : Activity() {
         addAction(content, "Pilih folder penyimpanan hasil") { chooseOutputFolder() }
         addAction(content, "Kosongkan pilihan file") {
             selectedFiles = emptyList()
+            updateFileList()
             status.text = "Pilihan file dikosongkan."
         }
 
-        addSection(content, "2. FOTO")
+        fileList = TextView(this).apply {
+            text = "Belum ada file dipilih."
+            textSize = 13f
+            setTextColor(0xFF26364D.toInt())
+            setPadding(14, 14, 14, 14)
+            setBackgroundColor(0xFFFFFFFF.toInt())
+        }
+        content.addView(fileList)
+        addSection(content, "2. FOTO & AI")
         addAction(content, "Konversi foto ke JPG") { processImages("image/jpeg") }
         addAction(content, "Kompres foto JPG (75%)") { processImages("image/jpeg", 75) }
         addAction(content, "Konversi foto ke PNG") { processImages("image/png") }
@@ -100,6 +113,10 @@ class MainActivity : Activity() {
             setPadding(4, 18, 4, 8)
         }
         content.addView(status)
+        progressLabel = TextView(this).apply { text = "Siap • 0%"; textSize = 12f; setTextColor(0xFF52627A.toInt()); setPadding(2, 12, 2, 6) }
+        content.addView(progressLabel)
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = 0 }
+        content.addView(progressBar, LinearLayout.LayoutParams(-1, 12).apply { bottomMargin = 18 })
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
         setContentView(root)
@@ -154,6 +171,7 @@ class MainActivity : Activity() {
                     try { contentResolver.takePersistableUriPermission(uri, flags) } catch (_: Exception) { }
                 }
                 selectedFiles = list.distinct()
+                updateFileList()
                 status.text = "${selectedFiles.size} file dipilih. File sumber hanya dibaca."
             }
             pickFolder -> {
@@ -175,6 +193,7 @@ class MainActivity : Activity() {
                     } catch (_: Exception) { }
                     runOnUiThread {
                         selectedFiles = (selectedFiles + found).distinct()
+                        updateFileList()
                         status.text = "Folder dipindai: ${found.size} media ditemukan. Total pilihan: ${selectedFiles.size}."
                     }
                 }
@@ -473,6 +492,19 @@ class MainActivity : Activity() {
             }
         }
         dialog.show()
+    }
+    private fun updateFileList() {
+        val names = selectedFiles.take(25).mapIndexed { i, uri -> (i + 1).toString() + ". " + displayName(uri) }
+        val suffix = if (selectedFiles.size > 25) "\n... dan " + (selectedFiles.size - 25) + " file lainnya" else ""
+        fileList.text = if (names.isEmpty()) "Belum ada file dipilih." else "FILE TERPILIH (" + selectedFiles.size + ")\n" + names.joinToString("\n") + suffix
+    }
+
+    private fun setProgress(value: Int, label: String) {
+        runOnUiThread {
+            val percent = value.coerceIn(0, 100)
+            progressBar.progress = percent
+            progressLabel.text = label + " • " + percent + "%"
+        }
     }
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
