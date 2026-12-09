@@ -98,7 +98,6 @@ class MainActivity : Activity() {
             setTextColor(0xFFFFFFFF.toInt())
         })
         header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
-        header.addView(neonButton("⚙") { currentPage = "settings"; render() }, LinearLayout.LayoutParams(48, 46))
         root.addView(header)
 
         if (!::selectedFilesView.isInitialized) selectedFilesView = TextView(this)
@@ -296,19 +295,13 @@ class MainActivity : Activity() {
             pink,cyan,{ currentPage="background"; render() },{ extractAudioBatch() })
         addFeatureRow(parent, Triple("✧","Tingkatkan Foto","Pemrosesan offline"), Triple("☁","Gemini AI","API key & model"),
             purple,blue,{ enhancePhotosBatch() },{ currentPage="settings"; render(); showGeminiSettings() })
-        sectionTitle(parent, "File & Penyimpanan")
-        actionPanel(parent, "Kelola file media", "Pilih banyak file atau seluruh folder sumber dan tentukan folder hasil.", "PILIH FILE MEDIA") { chooseFiles() }
-        addAction(parent, "Pilih folder sumber") { chooseSourceFolder() }
-        addAction(parent, "Pilih folder penyimpanan hasil") { chooseOutputFolder() }
-        addAction(parent, "Kosongkan pilihan file") { selectedFiles = emptyList(); updateFileList(); status.text = "Pilihan file dikosongkan." }
-        selectedFilesView = TextView(this).apply { text = "Belum ada file dipilih."; textSize = 12f; setTextColor(0xFFDCE9FF.toInt()); setPadding(14,14,14,14); background = roundedBackground(0xFF111B2D.toInt(),16,0xFF263B59.toInt()) }
+        addFeatureRow(parent, Triple("▣","Pilih File Media","Pilih banyak foto, video, atau audio"), Triple("▤","Folder Sumber","Pindai media dari folder"), blue, cyan,
+            { chooseFiles() }, { chooseSourceFolder() })
+        selectedFilesView = TextView(this).apply { text = "Belum ada file dipilih"; textSize = 11f; setTextColor(0xFF9FB1CC.toInt()); setPadding(8, 8, 8, 4) }
         parent.addView(selectedFilesView)
-        status = TextView(this).apply { text = "Siap memproses media. File asli tetap aman."; textSize = 12f; setTextColor(0xFFB6C6E2.toInt()); setPadding(4,14,4,4) }
-        parent.addView(status)
-        progressLabel = TextView(this).apply { text = "Siap • 0%"; textSize = 12f; setTextColor(0xFF9FB1CC.toInt()); setPadding(2,8,2,6) }
-        parent.addView(progressLabel)
+        status = TextView(this).apply { text = "Siap memproses media"; textSize = 11f; setTextColor(0xFF9FB1CC.toInt()); setPadding(8,4,8,4) }
+        progressLabel = TextView(this).apply { text = "0%"; textSize = 11f; setTextColor(0xFF9FB1CC.toInt()); setPadding(8,4,8,4) }
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max=100; progress=0; progressTintList=android.content.res.ColorStateList.valueOf(0xFF32DDF5.toInt()) }
-        parent.addView(progressBar, LinearLayout.LayoutParams(-1, 10).apply { bottomMargin=12 })
         updateFileList()
     }
 
@@ -339,17 +332,21 @@ class MainActivity : Activity() {
     }
 
     private fun buildHistoryPage(parent: LinearLayout) {
-        sectionTitle(parent, "Riwayat Proses", "Ringkasan aktivitas pada sesi aplikasi ini.")
-        actionPanel(parent, "Status terakhir", "Riwayat hasil pemrosesan ditampilkan melalui status proses. File hasil tersimpan di folder tujuan yang Anda pilih.", "KEMBALI KE BERANDA") { currentPage="home"; render() }
-        if (::status.isInitialized) parent.addView(TextView(this).apply { text=status.text; textSize=13f; setTextColor(0xFFDCE9FF.toInt()); setPadding(14,14,14,14); background=roundedBackground(0xFF131F39.toInt(),16,0xFF304A78.toInt()) })
-        parent.addView(TextView(this).apply { text="Catatan: daftar riwayat permanen belum tersedia pada implementasi saat ini."; textSize=11f; setTextColor(0xFF91A2C2.toInt()); setPadding(4,12,4,4) })
+        val results = preferences.getStringSet("processed_results", emptySet())?.toList()?.sortedDescending().orEmpty()
+        if (results.isEmpty()) {
+            parent.addView(TextView(this).apply { text = "Belum ada hasil"; textSize = 14f; setTextColor(0xFF9FB1CC.toInt()); setPadding(8, 18, 8, 8) })
+            return
+        }
+        results.forEach { name ->
+            val item = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(14, 14, 14, 14); background = roundedBackground(0xFF131F39.toInt(), 16, 0xFF304A78.toInt()) }
+            item.addView(TextView(this).apply { text = "▣"; textSize = 20f; setTextColor(0xFF4CE6F5.toInt()) })
+            item.addView(TextView(this).apply { text = name; textSize = 13f; setTextColor(0xFFEAF2FF.toInt()); setPadding(12, 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            parent.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
+        }
     }
-
     private fun buildSettingsPage(parent: LinearLayout) {
-        sectionTitle(parent, "Pengaturan Aplikasi", "Atur layanan AI dan lokasi penyimpanan.")
-        actionPanel(parent, "Gemini AI", "Masukkan API key milik Anda dan pilih model Gemini.", "PENGATURAN GEMINI") { showGeminiSettings() }
-        actionPanel(parent, "Folder hasil", "Tentukan folder tujuan untuk file yang sudah diproses.", "PILIH FOLDER HASIL") { chooseOutputFolder() }
-        actionPanel(parent, "Folder sumber", "Pindai seluruh media dalam folder yang dipilih.", "PILIH FOLDER SUMBER") { chooseSourceFolder() }
+        actionPanel(parent, "Gemini AI", "API key dan pilihan model", "PENGATURAN GEMINI") { showGeminiSettings() }
+        actionPanel(parent, "Folder hasil", "Lokasi penyimpanan media yang selesai diproses", "PILIH FOLDER HASIL") { chooseOutputFolder() }
     }
 
     private fun buildAboutPage(parent: LinearLayout) {
@@ -498,6 +495,9 @@ class MainActivity : Activity() {
                 contentResolver.openOutputStream(target, "w")?.use { output -> input.copyTo(output) }
                     ?: throw IllegalStateException("Folder tujuan tidak dapat ditulis.")
             }
+            val entries = preferences.getStringSet("processed_results", emptySet())?.toMutableSet() ?: mutableSetOf()
+            entries.add(outputName + " • " + java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date()))
+            preferences.edit().putStringSet("processed_results", entries).apply()
             true
         } catch (_: Exception) {
             try { DocumentsContract.deleteDocument(contentResolver, target) } catch (_: Exception) { }
