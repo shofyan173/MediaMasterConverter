@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.view.ViewGroup
+import android.webkit.MimeTypeMap
 import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -66,18 +67,30 @@ class MainActivity : Activity() {
             setTextColor(0xFF617086.toInt())
             setPadding(0, 0, 0, 20)
         })
-        addAction(content, "Pilih file (bisa banyak)") { chooseFiles() }
-        addAction(content, "Pilih folder sumber (batch)") { chooseSourceFolder() }
-        addAction(content, "Pilih folder hasil") { chooseOutputFolder() }
-        addAction(content, "Kompres / konversi foto ke JPG") { processImages("image/jpeg") }
+        addSection(content, "1. SUMBER & TUJUAN")
+        addAction(content, "Pilih file media (bisa banyak)") { chooseFiles() }
+        addAction(content, "Pilih seluruh folder sumber") { chooseSourceFolder() }
+        addAction(content, "Pilih folder penyimpanan hasil") { chooseOutputFolder() }
+        addAction(content, "Kosongkan pilihan file") {
+            selectedFiles = emptyList()
+            status.text = "Pilihan file dikosongkan."
+        }
+
+        addSection(content, "2. FOTO")
+        addAction(content, "Konversi foto ke JPG") { processImages("image/jpeg") }
+        addAction(content, "Kompres foto JPG (75%)") { processImages("image/jpeg", 75) }
         addAction(content, "Konversi foto ke PNG") { processImages("image/png") }
-        addAction(content, "Kompres foto (JPG kualitas 75%)") { processImages("image/jpeg", 75) }
+        addAction(content, "Konversi / kompres foto ke WEBP") { processImages("image/webp", 80) }
+        addAction(content, "Hapus background manusia → PNG transparan (offline)") { removeBackgroundBatch() }
+
+        addSection(content, "3. VIDEO & AUDIO")
         addAction(content, "Konversi video ke MP4 (H.264/AAC)") { startVideoConversion(false) }
-        addAction(content, "Ekstrak audio AAC dari video") { extractAudioBatch() }
-        addAction(content, "Kompres video (target bitrate 1,5 Mbps)") { startVideoConversion(true) }
-        addAction(content, "Hapus background menjadi PNG (offline)") { removeBackgroundBatch() }
+        addAction(content, "Kompres video (target 1,5 Mbps)") { startVideoConversion(true) }
+        addAction(content, "Ekstrak audio video ke AAC / M4A") { extractAudioBatch() }
+
+        addSection(content, "4. AI & PENGATURAN")
         addAction(content, "Pengaturan Gemini API") {
-            toast("Pengaturan Gemini akan ditambahkan setelah fitur pemrosesan lokal stabil.")
+            toast("Integrasi Gemini belum aktif. Tidak ada API key yang ditanam di aplikasi.")
         }
         status = TextView(this).apply {
             text = "Pilih file dan folder hasil. File asli tidak akan ditimpa."
@@ -101,10 +114,21 @@ class MainActivity : Activity() {
         })
     }
 
+    private fun addSection(parent: LinearLayout, label: String) {
+        parent.addView(TextView(this).apply {
+            text = label
+            textSize = 12f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFF52627A.toInt())
+            setPadding(4, 20, 4, 8)
+        })
+    }
+
     private fun chooseFiles() {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
             type = "*/*"
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
         startActivityForResult(intent, pickFiles)
@@ -124,8 +148,12 @@ class MainActivity : Activity() {
                 data.clipData?.let { clip ->
                     for (i in 0 until clip.itemCount) list.add(clip.getItemAt(i).uri)
                 } ?: data.data?.let { list.add(it) }
+                val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                list.distinct().forEach { uri ->
+                    try { contentResolver.takePersistableUriPermission(uri, flags) } catch (_: Exception) { }
+                }
                 selectedFiles = list.distinct()
-                status.text = "${selectedFiles.size} file dipilih."
+                status.text = "${selectedFiles.size} file dipilih. File sumber hanya dibaca."
             }
             pickFolder -> {
                 val folder = data.data ?: return
@@ -212,10 +240,17 @@ class MainActivity : Activity() {
         return "media"
     }
 
+    private fun mediaMimeType(uri: Uri): String {
+        val providerType = try { contentResolver.getType(uri) } catch (_: Exception) { null }
+        if (!providerType.isNullOrBlank()) return providerType
+        val extension = displayName(uri).substringAfterLast('.', "").lowercase()
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: ""
+    }
+
     private fun processImages(mime: String, quality: Int = 92) {
         if (selectedFiles.isEmpty()) { toast("Pilih file terlebih dahulu."); return }
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
-        val images = selectedFiles.filter { contentResolver.getType(it)?.startsWith("image/") == true }
+        val images = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
         if (images.isEmpty()) { toast("Tidak ada foto pada pilihan file."); return }
         status.text = "Memproses ${images.size} foto..."
         executor.execute {
@@ -230,8 +265,16 @@ class MainActivity : Activity() {
                     val options = BitmapFactory.Options().apply { inSampleSize = sample }
                     bitmap = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
                     val image = bitmap ?: throw IllegalArgumentException("File bukan gambar yang didukung.")
-                    val format = if (mime == "image/png") Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-                    val extension = if (mime == "image/png") ".png" else ".jpg"
+                    val format = when (mime) {
+                        "image/png" -> Bitmap.CompressFormat.PNG
+                        "image/webp" -> Bitmap.CompressFormat.WEBP
+                        else -> Bitmap.CompressFormat.JPEG
+                    }
+                    val extension = when (mime) {
+                        "image/png" -> ".png"
+                        "image/webp" -> ".webp"
+                        else -> ".jpg"
+                    }
                     val temp = File(cacheDir, "photo_${System.nanoTime()}$extension")
                     val encoded = temp.outputStream().use { image.compress(format, quality, it) }
                     if (!encoded) throw IllegalStateException("Gagal mengodekan foto.")
@@ -251,9 +294,9 @@ class MainActivity : Activity() {
         var sample = 1
         var w = width
         var h = height
-        while (w / 2 >= 2048 && h / 2 >= 2048) {
-            w /= 2
-            h /= 2
+        while (maxOf(w / sample, h / sample) > 3072 ||
+            (w.toLong() * h.toLong()) / (sample.toLong() * sample.toLong()) > 12_000_000L
+        ) {
             sample *= 2
         }
         return sample
@@ -261,7 +304,7 @@ class MainActivity : Activity() {
 
     private fun startVideoConversion(compress: Boolean) {
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
-        videoQueue = selectedFiles.filter { contentResolver.getType(it)?.startsWith("video/") == true }
+        videoQueue = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
         if (videoQueue.isEmpty()) { toast("Pilih satu atau beberapa video terlebih dahulu."); return }
         compressVideoQueue = compress
         videoIndex = 0
@@ -310,7 +353,7 @@ class MainActivity : Activity() {
     private fun extractAudioBatch() {
         if (selectedFiles.isEmpty()) { toast("Pilih video terlebih dahulu."); return }
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
-        audioQueue = selectedFiles.filter { contentResolver.getType(it)?.startsWith("video/") == true }
+        audioQueue = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
         if (audioQueue.isEmpty()) { toast("Tidak ada video pada pilihan."); return }
         audioIndex = 0
         audioSuccess = 0
@@ -358,7 +401,7 @@ class MainActivity : Activity() {
     private fun removeBackgroundBatch() {
         if (selectedFiles.isEmpty()) { toast("Pilih foto terlebih dahulu."); return }
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
-        val images = selectedFiles.filter { contentResolver.getType(it)?.startsWith("image/") == true }
+        val images = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
         if (images.isEmpty()) { toast("Tidak ada foto pada pilihan."); return }
         status.text = "Menghapus background dari ${images.size} foto..."
         executor.execute {
