@@ -4,9 +4,6 @@ import android.app.Activity
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.media.MediaExtractor
-import android.media.MediaFormat
-import android.media.MediaMuxer
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
@@ -33,6 +30,11 @@ class MainActivity : Activity() {
     private var videoSuccess = 0
     private var videoFailed = 0
     private var activeProcessor: VideoProcessor? = null
+    private var activeAudioProcessor: AudioProcessor? = null
+    private var audioQueue: List<Uri> = emptyList()
+    private var audioIndex = 0
+    private var audioSuccess = 0
+    private var audioFailed = 0
     private lateinit var status: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -265,71 +267,56 @@ class MainActivity : Activity() {
     private fun extractAudioBatch() {
         if (selectedFiles.isEmpty()) { toast("Pilih video terlebih dahulu."); return }
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
-        val videos = selectedFiles.filter { contentResolver.getType(it)?.startsWith("video/") == true }
-        if (videos.isEmpty()) { toast("Tidak ada video pada pilihan."); return }
-        status.text = "Mengekstrak audio dari ${videos.size} video..."
-        executor.execute {
-            var success = 0
-            var failed = 0
-            videos.forEachIndexed { index, uri ->
-                val temp = File(cacheDir, "mmc_audio_${System.nanoTime()}.m4a")
-                try {
-                    extractAacTrack(uri, temp)
-                    val base = displayName(uri).substringBeforeLast('.', "video")
-                    if (copyToChosenFolder(temp, "${base}_audio_${index + 1}.m4a", "audio/mp4")) success++ else failed++
-                } catch (_: Exception) { failed++ }
-                finally { temp.delete() }
-            }
-            runOnUiThread { status.text = "Ekstrak audio selesai: $success berhasil, $failed gagal. Format sumber harus AAC." }
-        }
+        audioQueue = selectedFiles.filter { contentResolver.getType(it)?.startsWith("video/") == true }
+        if (audioQueue.isEmpty()) { toast("Tidak ada video pada pilihan."); return }
+        audioIndex = 0
+        audioSuccess = 0
+        audioFailed = 0
+        extractNextAudio()
     }
 
-    private fun extractAacTrack(source: Uri, destination: File) {
-        val extractor = MediaExtractor()
-        var muxer: MediaMuxer? = null
-        try {
-            extractor.setDataSource(this, source, null)
-            var audioTrack = -1
-            var audioFormat: MediaFormat? = null
-            for (i in 0 until extractor.trackCount) {
-                val format = extractor.getTrackFormat(i)
-                val mime = format.getString(MediaFormat.KEY_MIME) ?: continue
-                if (mime == "audio/mp4a-latm") {
-                    audioTrack = i
-                    audioFormat = format
-                    break
+    private fun extractNextAudio() {
+        if (audioIndex >= audioQueue.size) {
+            status.text = "Ekstraksi audio selesai: $audioSuccess berhasil, $audioFailed gagal."
+            activeAudioProcessor = null
+            return
+        }
+        val uri = audioQueue[audioIndex]
+        val index = audioIndex + 1
+        val temp = File(cacheDir, "mmc_audio_${System.nanoTime()}.mp4")
+        status.text = "Ekstrak audio $index dari ${audioQueue.size}..."
+        activeAudioProcessor = AudioProcessor(
+            this,
+            onComplete = { file ->
+                executor.execute {
+                    val base = displayName(uri).substringBeforeLast('.', "video")
+                    val copied = copyToChosenFolder(file, "${base}_audio_$index.m4a", "audio/mp4")
+                    file.delete()
+                    runOnUiThread {
+                        if (copied) audioSuccess++ else audioFailed++
+                        audioIndex++
+                        extractNextAudio()
+                    }
+                }
+            },
+            onError = { message ->
+                temp.delete()
+                audioFailed++
+                audioIndex++
+                runOnUiThread {
+                    status.text = "Ekstraksi audio $index gagal: $message"
+                    extractNextAudio()
                 }
             }
-            if (audioTrack < 0 || audioFormat == null) throw IllegalArgumentException("Tidak ditemukan track AAC. Saat ini hanya AAC yang dapat diekstrak tanpa re-encode.")
-            extractor.selectTrack(audioTrack)
-            muxer = MediaMuxer(destination.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            val outputTrack = muxer.addTrack(audioFormat)
-            muxer.start()
-            val maxSize = if (audioFormat.containsKey(MediaFormat.KEY_MAX_INPUT_SIZE)) audioFormat.getInteger(MediaFormat.KEY_MAX_INPUT_SIZE).coerceAtLeast(256 * 1024) else 1024 * 1024
-            val buffer = ByteBuffer.allocateDirect(maxSize)
-            val info = MediaMuxer.BufferInfo()
-            while (true) {
-                buffer.clear()
-                val size = extractor.readSampleData(buffer, 0)
-                if (size < 0) break
-                info.offset = 0
-                info.size = size
-                info.presentationTimeUs = extractor.sampleTime
-                info.flags = extractor.sampleFlags
-                muxer.writeSampleData(outputTrack, buffer, info)
-                extractor.advance()
-            }
-            muxer.stop()
-        } finally {
-            try { muxer?.release() } catch (_: Exception) { }
-            extractor.release()
-        }
+        )
+        activeAudioProcessor?.extractAsAac(uri, temp)
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     override fun onDestroy() {
         activeProcessor?.cancel()
+        activeAudioProcessor?.cancel()
         executor.shutdown()
         super.onDestroy()
     }
