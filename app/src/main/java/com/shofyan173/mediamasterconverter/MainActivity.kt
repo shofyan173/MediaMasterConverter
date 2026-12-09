@@ -61,7 +61,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 28, 24, 24)
-            setBackgroundColor(0xFFF4F6FA.toInt())
+            setBackgroundColor(0xFF080D1B.toInt())
         }
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
@@ -71,7 +71,7 @@ class MainActivity : Activity() {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(22, 22, 22, 22)
-            background = roundedBackground(0xFF17243A.toInt(), 24)
+            background = roundedBackground(0xFF121D33.toInt(), 24, 0xFF21D4E8.toInt())
             elevation = 5f
         }
         hero.addView(TextView(this).apply {
@@ -107,9 +107,9 @@ class MainActivity : Activity() {
         fileList = TextView(this).apply {
             text = "Belum ada file dipilih."
             textSize = 13f
-            setTextColor(0xFF26364D.toInt())
+            setTextColor(0xFFE6F0FF.toInt())
             setPadding(14, 14, 14, 14)
-            setBackgroundColor(0xFFFFFFFF.toInt())
+            background = roundedBackground(0xFF111B2D.toInt(), 16, 0xFF263B59.toInt())
         }
         content.addView(fileList)
         addSection(content, "2. FOTO & AI")
@@ -130,11 +130,11 @@ class MainActivity : Activity() {
         status = TextView(this).apply {
             text = "Pilih file dan folder hasil. File asli tidak akan ditimpa."
             textSize = 13f
-            setTextColor(0xFF34445A.toInt())
+            setTextColor(0xFFD6E3F5.toInt())
             setPadding(4, 18, 4, 8)
         }
         content.addView(status)
-        progressLabel = TextView(this).apply { text = "Siap • 0%"; textSize = 12f; setTextColor(0xFF52627A.toInt()); setPadding(2, 12, 2, 6) }
+        progressLabel = TextView(this).apply { text = "Siap • 0%"; textSize = 12f; setTextColor(0xFF9FB1CC.toInt()); setPadding(2, 12, 2, 6) }
         content.addView(progressLabel)
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = 0 }
         content.addView(progressBar, LinearLayout.LayoutParams(-1, 12).apply { bottomMargin = 18 })
@@ -157,8 +157,8 @@ class MainActivity : Activity() {
             textSize = 14f
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(18, 15, 18, 15)
-            setTextColor(0xFF21334A.toInt())
-            background = roundedBackground(0xFFFFFFFF.toInt(), 16, 0xFFE2E9F2.toInt())
+            setTextColor(0xFFEAFBFF.toInt())
+            background = roundedBackground(0xFF14243A.toInt(), 16, 0xFF2C5470.toInt())
             elevation = 2f
             stateListAnimator = null
             setOnClickListener { action() }
@@ -173,7 +173,7 @@ class MainActivity : Activity() {
             textSize = 11f
             letterSpacing = 0.10f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFF65758B.toInt())
+            setTextColor(0xFF47D9E8.toInt())
             setPadding(5, 22, 5, 10)
         })
     }
@@ -315,9 +315,9 @@ class MainActivity : Activity() {
         }
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 4) }
         val title = TextView(this).apply { textSize = 20f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFF176B82.toInt()) }
-        val summary = TextView(this).apply { textSize = 13f; setTextColor(0xFF34445A.toInt()); setPadding(0, 8, 0, 8) }
+        val summary = TextView(this).apply { textSize = 13f; setTextColor(0xFFD6E3F5.toInt()); setPadding(0, 8, 0, 8) }
         val seek = SeekBar(this).apply { max = 85; progress = 65 }
-        panel.addView(TextView(this).apply { text = "Kualitas JPEG: kualitas tinggi menghasilkan file lebih besar. Foto asli tidak ditimpa."; textSize = 13f; setTextColor(0xFF52627A.toInt()) })
+        panel.addView(TextView(this).apply { text = "Kualitas JPEG: kualitas tinggi menghasilkan file lebih besar. Foto asli tidak ditimpa."; textSize = 13f; setTextColor(0xFF9FB1CC.toInt()) })
         panel.addView(title); panel.addView(seek); panel.addView(summary)
         fun refresh() {
             val quality = (seek.progress + 10).coerceIn(10, 95)
@@ -485,20 +485,20 @@ class MainActivity : Activity() {
             setTextColor(0xFF176B82.toInt())
             setPadding(0, 12, 0, 8)
         }
-        val summary = TextView(this).apply { textSize = 13f; setTextColor(0xFF34445A.toInt()) }
-        val estimate = TextView(this).apply { textSize = 13f; setTextColor(0xFF52627A.toInt()); setPadding(0, 8, 0, 8) }
+        val summary = TextView(this).apply { textSize = 13f; setTextColor(0xFFD6E3F5.toInt()) }
+        val estimate = TextView(this).apply { textSize = 13f; setTextColor(0xFF9FB1CC.toInt()); setPadding(0, 8, 0, 8) }
         val seek = SeekBar(this).apply { max = 75; progress = compressionPercent - 10 }
         panel.addView(TextView(this).apply {
             text = "Geser untuk menentukan target pengurangan ukuran. Video asli tetap aman dan tidak ditimpa."
             textSize = 13f
-            setTextColor(0xFF52627A.toInt())
+            setTextColor(0xFF9FB1CC.toInt())
         })
         panel.addView(percentLabel)
         panel.addView(seek)
         panel.addView(TextView(this).apply {
             text = "10% • Kualitas lebih tinggi                         85% • Ukuran lebih kecil"
             textSize = 10f
-            setTextColor(0xFF718096.toInt())
+            setTextColor(0xFF8FA4C2.toInt())
         })
         panel.addView(summary)
         panel.addView(estimate)
