@@ -54,6 +54,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = 0xFF080D1B.toInt()
+        window.navigationBarColor = 0xFF080D1B.toInt()
         render()
     }
 
