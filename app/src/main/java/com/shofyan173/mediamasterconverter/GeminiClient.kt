@@ -8,7 +8,7 @@ import java.net.URL
 object GeminiClient {
     fun generate(apiKey: String, model: String, prompt: String): String {
         require(apiKey.isNotBlank()) { "API key Gemini belum diisi." }
-        val modelName = model.trim().ifBlank { "gemini-2.5-flash" }
+        val modelName = model.trim().ifBlank { "gemini-3.8-flash" }
         val connection = (URL("https://generativelanguage.googleapis.com/v1beta/models/$modelName:generateContent").openConnection() as HttpURLConnection).apply {
             requestMethod = "POST"
             connectTimeout = 20000
