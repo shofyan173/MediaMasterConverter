@@ -74,9 +74,7 @@ class MainActivity : Activity() {
         addAction(content, "Konversi video ke MP4 (H.264/AAC)") { startVideoConversion(false) }
         addAction(content, "Ekstrak audio AAC dari video") { extractAudioBatch() }
         addAction(content, "Kompres video (target bitrate 1,5 Mbps)") { startVideoConversion(true) }
-        addAction(content, "Hapus background menjadi PNG") {
-            toast("Penghapus background offline memerlukan model segmentasi; sedang disiapkan.")
-        }
+        addAction(content, "Hapus background menjadi PNG (offline)") { removeBackgroundBatch() }
         addAction(content, "Pengaturan Gemini API") {
             toast("Pengaturan Gemini akan ditambahkan setelah fitur pemrosesan lokal stabil.")
         }
@@ -353,6 +351,49 @@ class MainActivity : Activity() {
             }
         )
         activeAudioProcessor?.extractAsAac(uri, temp)
+    }
+
+    private fun removeBackgroundBatch() {
+        if (selectedFiles.isEmpty()) { toast("Pilih foto terlebih dahulu."); return }
+        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        val images = selectedFiles.filter { contentResolver.getType(it)?.startsWith("image/") == true }
+        if (images.isEmpty()) { toast("Tidak ada foto pada pilihan."); return }
+        status.text = "Menghapus background dari ${images.size} foto..."
+        executor.execute {
+            var success = 0
+            var failed = 0
+            images.forEachIndexed { index, uri ->
+                var original: Bitmap? = null
+                var cutout: Bitmap? = null
+                val temp = File(cacheDir, "mmc_cutout_${System.nanoTime()}.png")
+                try {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    val options = BitmapFactory.Options().apply {
+                        inSampleSize = calculateSample(bounds.outWidth, bounds.outHeight)
+                        inPreferredConfig = Bitmap.Config.ARGB_8888
+                    }
+                    original = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                        ?: throw IllegalArgumentException("Gambar tidak dapat dibaca.")
+                    cutout = BackgroundRemover.removePersonBackground(original!!)
+                    temp.outputStream().use { out ->
+                        if (!cutout!!.compress(Bitmap.CompressFormat.PNG, 100, out)) {
+                            throw IllegalStateException("Gagal menyimpan PNG transparan.")
+                        }
+                    }
+                    val base = displayName(uri).substringBeforeLast('.', "photo")
+                    if (copyToChosenFolder(temp, "${base}_transparent_${index + 1}.png", "image/png")) success++ else failed++
+                } catch (_: Exception) { failed++ }
+                finally {
+                    original?.recycle()
+                    cutout?.recycle()
+                    temp.delete()
+                }
+            }
+            runOnUiThread {
+                status.text = "Background remover selesai: $success berhasil, $failed gagal. Model ini dioptimalkan untuk foto manusia."
+            }
+        }
     }
 
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
