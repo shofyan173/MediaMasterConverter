@@ -1,6 +1,7 @@
 package com.shofyan173.mediamasterconverter
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -11,6 +12,7 @@ import android.provider.OpenableColumns
 import android.view.ViewGroup
 import android.webkit.MimeTypeMap
 import android.widget.Button
+import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -38,6 +40,7 @@ class MainActivity : Activity() {
     private var audioSuccess = 0
     private var audioFailed = 0
     private lateinit var status: TextView
+    private val preferences by lazy { getSharedPreferences("media_master_settings", MODE_PRIVATE) }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -89,9 +92,7 @@ class MainActivity : Activity() {
         addAction(content, "Ekstrak audio video ke AAC / M4A") { extractAudioBatch() }
 
         addSection(content, "4. AI & PENGATURAN")
-        addAction(content, "Pengaturan Gemini API") {
-            toast("Integrasi Gemini belum aktif. Tidak ada API key yang ditanam di aplikasi.")
-        }
+        addAction(content, "Pengaturan Gemini API") { showGeminiSettings() }
         status = TextView(this).apply {
             text = "Pilih file dan folder hasil. File asli tidak akan ditimpa."
             textSize = 13f
@@ -441,6 +442,38 @@ class MainActivity : Activity() {
         }
     }
 
+    private fun showGeminiSettings() {
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 12, 24, 4) }
+        val keyInput = EditText(this).apply { hint = "Masukkan Gemini API key"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setText(preferences.getString("gemini_key", "")) }
+        val modelInput = EditText(this).apply { hint = "Model Gemini, contoh gemini-2.5-flash"; setSingleLine(true); setText(preferences.getString("gemini_model", "gemini-2.5-flash")) }
+        panel.addView(TextView(this).apply { text = "API key disimpan di perangkat ini. Gunakan API key milik Anda sendiri."; textSize = 13f })
+        panel.addView(keyInput)
+        panel.addView(modelInput)
+        val dialog = AlertDialog.Builder(this).setTitle("Pengaturan Gemini AI").setView(panel).setPositiveButton("Simpan", null).setNeutralButton("Uji koneksi", null).setNegativeButton("Tutup", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                preferences.edit().putString("gemini_key", keyInput.text.toString().trim()).putString("gemini_model", modelInput.text.toString().trim().ifBlank { "gemini-2.5-flash" }).apply()
+                toast("Pengaturan Gemini disimpan di perangkat.")
+                dialog.dismiss()
+            }
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
+                val key = keyInput.text.toString().trim()
+                val model = modelInput.text.toString().trim().ifBlank { "gemini-2.5-flash" }
+                if (key.isBlank()) { keyInput.error = "API key wajib diisi"; return@setOnClickListener }
+                preferences.edit().putString("gemini_key", key).putString("gemini_model", model).apply()
+                dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = false
+                executor.execute {
+                    try {
+                        val answer = GeminiClient.generate(key, model, "Balas singkat: koneksi Gemini AI berhasil.")
+                        runOnUiThread { if (!isFinishing) { toast("Gemini aktif: " + answer.take(100)); dialog.dismiss() } }
+                    } catch (error: Exception) {
+                        runOnUiThread { if (!isFinishing) { toast("Uji Gemini gagal: " + (error.message ?: "Periksa API key dan model.")); dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = true } }
+                    }
+                }
+            }
+        }
+        dialog.show()
+    }
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
 
     override fun onDestroy() {
