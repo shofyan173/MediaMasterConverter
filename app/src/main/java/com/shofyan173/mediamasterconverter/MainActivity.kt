@@ -272,7 +272,7 @@ class MainActivity : Activity() {
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
         val images = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
         if (images.isEmpty()) { toast("Tidak ada foto pada pilihan file."); return }
-        status.text = "Memproses ${images.size} foto..."
+        setProgress(0, "Memproses " + images.size + " foto")
         executor.execute {
             var success = 0
             var skipped = 0
@@ -303,6 +303,7 @@ class MainActivity : Activity() {
                     temp.delete()
                 } catch (_: Exception) { skipped++ }
                 finally { bitmap?.recycle() }
+                setProgress((index + 1) * 100 / images.size, "Foto " + (index + 1) + "/" + images.size)
             }
             runOnUiThread {
                 status.text = "Foto selesai: $success berhasil, $skipped gagal/dilewati. File asli tetap utuh."
@@ -341,7 +342,7 @@ class MainActivity : Activity() {
         }
         val uri = videoQueue[videoIndex]
         val index = videoIndex + 1
-        status.text = "Konversi video $index dari ${videoQueue.size}..."
+        setProgress((videoIndex * 100) / videoQueue.size, "Konversi video " + index + "/" + videoQueue.size)
         val temp = File(cacheDir, "mmc_video_${System.nanoTime()}.mp4")
         activeProcessor = VideoProcessor(
             this,
@@ -353,6 +354,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         if (copied) videoSuccess++ else videoFailed++
                         videoIndex++
+                        setProgress(videoIndex * 100 / videoQueue.size, "Video " + videoIndex + "/" + videoQueue.size)
                         convertNextVideo()
                     }
                 }
@@ -390,7 +392,7 @@ class MainActivity : Activity() {
         val uri = audioQueue[audioIndex]
         val index = audioIndex + 1
         val temp = File(cacheDir, "mmc_audio_${System.nanoTime()}.mp4")
-        status.text = "Ekstrak audio $index dari ${audioQueue.size}..."
+        setProgress((audioIndex * 100) / audioQueue.size, "Ekstrak audio " + index + "/" + audioQueue.size)
         activeAudioProcessor = AudioProcessor(
             this,
             onComplete = { file ->
@@ -401,6 +403,7 @@ class MainActivity : Activity() {
                     runOnUiThread {
                         if (copied) audioSuccess++ else audioFailed++
                         audioIndex++
+                        setProgress(audioIndex * 100 / audioQueue.size, "Audio " + audioIndex + "/" + audioQueue.size)
                         extractNextAudio()
                     }
                 }
@@ -423,7 +426,7 @@ class MainActivity : Activity() {
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
         val images = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
         if (images.isEmpty()) { toast("Tidak ada foto pada pilihan."); return }
-        status.text = "Menghapus background dari ${images.size} foto..."
+        setProgress(0, "AI menghapus background dari " + images.size + " foto")
         executor.execute {
             var success = 0
             var failed = 0
@@ -454,6 +457,7 @@ class MainActivity : Activity() {
                     cutout?.recycle()
                     temp.delete()
                 }
+                setProgress((index + 1) * 100 / images.size, "AI background remover " + (index + 1) + "/" + images.size)
             }
             runOnUiThread {
                 status.text = "Background remover selesai: $success berhasil, $failed gagal. Model ini dioptimalkan untuk foto manusia."
