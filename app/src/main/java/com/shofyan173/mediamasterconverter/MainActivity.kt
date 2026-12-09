@@ -486,7 +486,8 @@ class MainActivity : Activity() {
             onComplete = { file ->
                 executor.execute {
                     val base = displayName(uri).substringBeforeLast('.', "video")
-                    val copied = copyToChosenFolder(file, "${base}_converted_$index.mp4", "video/mp4")
+                    val suffix = if (compressVideoQueue) "_compressed_$index.mp4" else "_converted_$index.mp4"
+                    val copied = copyToChosenFolder(file, "$base$suffix", "video/mp4")
                     file.delete()
                     runOnUiThread {
                         if (copied) videoSuccess++ else videoFailed++
@@ -506,7 +507,10 @@ class MainActivity : Activity() {
                 }
             }
         )
-        activeProcessor?.convertToMp4(uri, temp, if (compressVideoQueue) 1_500_000 else null)
+        val targetBitrate = if (compressVideoQueue) {
+            runCatching { estimatedTargetVideoBitrate(readVideoInfo(uri), compressionPercent) }.getOrDefault(800_000)
+        } else null
+        activeProcessor?.convertToMp4(uri, temp, targetBitrate)
     }
 
     private fun extractAudioBatch() {
