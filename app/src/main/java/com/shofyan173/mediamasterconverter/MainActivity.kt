@@ -101,6 +101,10 @@ class MainActivity : Activity() {
         header.addView(neonButton("⚙") { currentPage = "settings"; render() }, LinearLayout.LayoutParams(48, 46))
         root.addView(header)
 
+        if (!::fileList.isInitialized) fileList = TextView(this)
+        if (!::status.isInitialized) status = TextView(this)
+        if (!::progressLabel.isInitialized) progressLabel = TextView(this)
+        if (!::progressBar.isInitialized) progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
