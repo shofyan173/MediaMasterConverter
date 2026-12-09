@@ -13,6 +13,8 @@ import android.view.ViewGroup
 import android.webkit.MimeTypeMap
 import android.widget.Button
 import android.widget.EditText
+import android.widget.Spinner
+import android.widget.ArrayAdapter
 import android.widget.ProgressBar
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -468,14 +470,25 @@ class MainActivity : Activity() {
     private fun showGeminiSettings() {
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 12, 24, 4) }
         val keyInput = EditText(this).apply { hint = "Masukkan Gemini API key"; inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD; setText(preferences.getString("gemini_key", "")) }
-        val modelInput = EditText(this).apply { hint = "Model Gemini, contoh gemini-2.5-flash"; setSingleLine(true); setText(preferences.getString("gemini_model", "gemini-2.5-flash")) }
+        val modelOptions = listOf(
+            "gemini-3.8-flash",
+            "gemini-3.6-flash",
+            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash"
+        )
+        val savedModel = preferences.getString("gemini_model", "gemini-3.8-flash") ?: "gemini-3.8-flash"
+        val modelSpinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, modelOptions)
+            setSelection(modelOptions.indexOf(savedModel).coerceAtLeast(0))
+        }
         panel.addView(TextView(this).apply { text = "API key disimpan di perangkat ini. Gunakan API key milik Anda sendiri."; textSize = 13f })
         panel.addView(keyInput)
-        panel.addView(modelInput)
+        panel.addView(TextView(this).apply { text = "Pilih mesin Gemini (minimal generasi 3.5):"; textSize = 13f; setPadding(0, 12, 0, 4) })
+        panel.addView(modelSpinner)
         val dialog = AlertDialog.Builder(this).setTitle("Pengaturan Gemini AI").setView(panel).setPositiveButton("Simpan", null).setNeutralButton("Uji koneksi", null).setNegativeButton("Tutup", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                preferences.edit().putString("gemini_key", keyInput.text.toString().trim()).putString("gemini_model", modelInput.text.toString().trim().ifBlank { "gemini-2.5-flash" }).apply()
+                preferences.edit().putString("gemini_key", keyInput.text.toString().trim()).putString("gemini_model", modelSpinner.selectedItem.toString()).apply()
                 toast("Pengaturan Gemini disimpan di perangkat.")
                 dialog.dismiss()
             }
