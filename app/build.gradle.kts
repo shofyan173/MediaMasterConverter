@@ -6,6 +6,7 @@ plugins {
 dependencies {
     implementation("androidx.media3:media3-transformer:1.5.1")
     implementation("androidx.media3:media3-common:1.5.1")
+    implementation("com.google.mlkit:segmentation-selfie:16.0.0-beta6")
 }
 
 android {
