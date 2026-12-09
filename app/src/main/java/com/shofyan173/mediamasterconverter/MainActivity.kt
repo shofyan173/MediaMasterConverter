@@ -114,7 +114,8 @@ class MainActivity : Activity() {
         content.addView(fileList)
         addSection(content, "2. FOTO & AI")
         addAction(content, "Konversi foto ke JPG") { processImages("image/jpeg") }
-        addAction(content, "Kompres foto JPG (75%)") { processImages("image/jpeg", 75) }
+        addAction(content, "Kompres foto • atur kualitas & estimasi") { showPhotoCompressionSettings() }
+        addAction(content, "Tingkatkan kualitas foto (offline)") { enhancePhotosBatch() }
         addAction(content, "Konversi foto ke PNG") { processImages("image/png") }
         addAction(content, "Konversi / kompres foto ke WEBP") { processImages("image/webp", 80) }
         addAction(content, "AI hapus background semua subjek → PNG transparan") { removeBackgroundBatch() }
@@ -300,6 +301,74 @@ class MainActivity : Activity() {
         if (!providerType.isNullOrBlank()) return providerType
         val extension = displayName(uri).substringAfterLast('.', "").lowercase()
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: ""
+    }
+
+    private fun showPhotoCompressionSettings() {
+        if (selectedFiles.isEmpty()) { toast("Pilih foto terlebih dahulu."); return }
+        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        val photos = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
+        if (photos.isEmpty()) { toast("Tidak ada foto pada pilihan."); return }
+        val sizes = photos.map { uri ->
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst()) it.getLong(0).coerceAtLeast(0L) else 0L
+            } ?: 0L
+        }
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 4) }
+        val title = TextView(this).apply { textSize = 20f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFF176B82.toInt()) }
+        val summary = TextView(this).apply { textSize = 13f; setTextColor(0xFF34445A.toInt()); setPadding(0, 8, 0, 8) }
+        val seek = SeekBar(this).apply { max = 85; progress = 65 }
+        panel.addView(TextView(this).apply { text = "Kualitas JPEG: kualitas tinggi menghasilkan file lebih besar. Foto asli tidak ditimpa."; textSize = 13f; setTextColor(0xFF52627A.toInt()) })
+        panel.addView(title); panel.addView(seek); panel.addView(summary)
+        fun refresh() {
+            val quality = (seek.progress + 10).coerceIn(10, 95)
+            val original = sizes.sum()
+            // Heuristic only: actual size depends on image content and encoder.
+            val ratio = (0.12 + quality / 100.0 * 0.78)
+            val estimated = (original * ratio).toLong()
+            title.text = "Kualitas $quality%"
+            summary.text = "Jumlah foto: ${photos.size}\nUkuran awal: ${formatBytes(original)}\nPerkiraan hasil: ${formatBytes(estimated)}\nEstimasi, bukan jaminan ukuran akhir."
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) = refresh()
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+        refresh()
+        AlertDialog.Builder(this).setTitle("Kompres foto").setView(panel)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Mulai kompres") { _, _ -> processImages("image/jpeg", seek.progress + 10) }
+            .show()
+    }
+
+    private fun enhancePhotosBatch() {
+        if (selectedFiles.isEmpty()) { toast("Pilih foto terlebih dahulu."); return }
+        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        val photos = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
+        if (photos.isEmpty()) { toast("Tidak ada foto pada pilihan."); return }
+        setProgress(0, "Meningkatkan kualitas ${photos.size} foto")
+        executor.execute {
+            var success = 0
+            var failed = 0
+            photos.forEachIndexed { index, uri ->
+                var original: Bitmap? = null
+                var enhanced: Bitmap? = null
+                val temp = File(cacheDir, "mmc_enhanced_${System.nanoTime()}.jpg")
+                try {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    val options = BitmapFactory.Options().apply { inSampleSize = calculateSample(bounds.outWidth, bounds.outHeight); inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                    original = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                        ?: throw IllegalArgumentException("Gambar tidak dapat dibaca.")
+                    enhanced = ImageEnhancer.enhance(original!!, 55)
+                    temp.outputStream().use { if (!enhanced!!.compress(Bitmap.CompressFormat.JPEG, 94, it)) error("Gagal menyimpan foto.") }
+                    val base = displayName(uri).substringBeforeLast('.', "photo")
+                    if (copyToChosenFolder(temp, "${base}_enhanced_${index + 1}.jpg", "image/jpeg")) success++ else failed++
+                } catch (_: Exception) { failed++ }
+                finally { original?.recycle(); enhanced?.recycle(); temp.delete() }
+                setProgress((index + 1) * 100 / photos.size, "Peningkatan foto ${index + 1}/${photos.size}")
+            }
+            runOnUiThread { status.text = "Peningkatan foto selesai: $success berhasil, $failed gagal. Pemrosesan offline; file asli tetap utuh." }
+        }
     }
 
     private fun processImages(mime: String, quality: Int = 92) {
