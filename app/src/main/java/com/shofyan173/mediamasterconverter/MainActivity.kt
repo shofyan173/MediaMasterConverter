@@ -68,11 +68,9 @@ class MainActivity : Activity() {
         addAction(content, "Kompres / konversi foto ke JPG") { processImages("image/jpeg") }
         addAction(content, "Konversi foto ke PNG") { processImages("image/png") }
         addAction(content, "Kompres foto (JPG kualitas 75%)") { processImages("image/jpeg", 75) }
-        addAction(content, "Konversi video ke MP4 (H.264/AAC)") { startVideoConversion() }
+        addAction(content, "Konversi video ke MP4 (H.264/AAC)") { startVideoConversion(false) }
         addAction(content, "Ekstrak audio AAC dari video") { extractAudioBatch() }
-        addAction(content, "Kompres video") {
-            toast("Konversi H.264 tersedia. Kontrol bitrate dan preset kompresi lanjutan menyusul.")
-        }
+        addAction(content, "Kompres video (target bitrate 1,5 Mbps)") { startVideoConversion(true) }
         addAction(content, "Hapus background menjadi PNG") {
             toast("Penghapus background offline memerlukan model segmentasi; sedang disiapkan.")
         }
@@ -217,7 +215,7 @@ class MainActivity : Activity() {
         return sample
     }
 
-    private fun startVideoConversion() {
+    private fun startVideoConversion(compress: Boolean) {
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
         videoQueue = selectedFiles.filter { contentResolver.getType(it)?.startsWith("video/") == true }
         if (videoQueue.isEmpty()) { toast("Pilih satu atau beberapa video terlebih dahulu."); return }
@@ -261,7 +259,7 @@ class MainActivity : Activity() {
                 }
             }
         )
-        activeProcessor?.convertToMp4(uri, temp)
+        activeProcessor?.convertToMp4(uri, temp, if (compress) 1_500_000 else null)
     }
 
     private fun extractAudioBatch() {
