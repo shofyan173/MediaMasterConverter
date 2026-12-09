@@ -54,6 +54,8 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = 0xFF080D1B.toInt()
+        window.navigationBarColor = 0xFF080D1B.toInt()
         render()
     }
 
@@ -61,7 +63,7 @@ class MainActivity : Activity() {
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(24, 28, 24, 24)
-            setBackgroundColor(0xFFF4F6FA.toInt())
+            setBackgroundColor(0xFF080D1B.toInt())
         }
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
@@ -71,7 +73,7 @@ class MainActivity : Activity() {
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(22, 22, 22, 22)
-            background = roundedBackground(0xFF17243A.toInt(), 24)
+            background = roundedBackground(0xFF121D33.toInt(), 24, 0xFF21D4E8.toInt())
             elevation = 5f
         }
         hero.addView(TextView(this).apply {
@@ -107,14 +109,15 @@ class MainActivity : Activity() {
         fileList = TextView(this).apply {
             text = "Belum ada file dipilih."
             textSize = 13f
-            setTextColor(0xFF26364D.toInt())
+            setTextColor(0xFFE6F0FF.toInt())
             setPadding(14, 14, 14, 14)
-            setBackgroundColor(0xFFFFFFFF.toInt())
+            background = roundedBackground(0xFF111B2D.toInt(), 16, 0xFF263B59.toInt())
         }
         content.addView(fileList)
         addSection(content, "2. FOTO & AI")
         addAction(content, "Konversi foto ke JPG") { processImages("image/jpeg") }
-        addAction(content, "Kompres foto JPG (75%)") { processImages("image/jpeg", 75) }
+        addAction(content, "Kompres foto • atur kualitas & estimasi") { showPhotoCompressionSettings() }
+        addAction(content, "Tingkatkan kualitas foto (offline)") { enhancePhotosBatch() }
         addAction(content, "Konversi foto ke PNG") { processImages("image/png") }
         addAction(content, "Konversi / kompres foto ke WEBP") { processImages("image/webp", 80) }
         addAction(content, "AI hapus background semua subjek → PNG transparan") { removeBackgroundBatch() }
@@ -129,11 +132,11 @@ class MainActivity : Activity() {
         status = TextView(this).apply {
             text = "Pilih file dan folder hasil. File asli tidak akan ditimpa."
             textSize = 13f
-            setTextColor(0xFF34445A.toInt())
+            setTextColor(0xFFD6E3F5.toInt())
             setPadding(4, 18, 4, 8)
         }
         content.addView(status)
-        progressLabel = TextView(this).apply { text = "Siap • 0%"; textSize = 12f; setTextColor(0xFF52627A.toInt()); setPadding(2, 12, 2, 6) }
+        progressLabel = TextView(this).apply { text = "Siap • 0%"; textSize = 12f; setTextColor(0xFF9FB1CC.toInt()); setPadding(2, 12, 2, 6) }
         content.addView(progressLabel)
         progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = 0 }
         content.addView(progressBar, LinearLayout.LayoutParams(-1, 12).apply { bottomMargin = 18 })
@@ -156,8 +159,8 @@ class MainActivity : Activity() {
             textSize = 14f
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(18, 15, 18, 15)
-            setTextColor(0xFF21334A.toInt())
-            background = roundedBackground(0xFFFFFFFF.toInt(), 16, 0xFFE2E9F2.toInt())
+            setTextColor(0xFFEAFBFF.toInt())
+            background = roundedBackground(0xFF14243A.toInt(), 16, 0xFF2C5470.toInt())
             elevation = 2f
             stateListAnimator = null
             setOnClickListener { action() }
@@ -172,7 +175,7 @@ class MainActivity : Activity() {
             textSize = 11f
             letterSpacing = 0.10f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFF65758B.toInt())
+            setTextColor(0xFF47D9E8.toInt())
             setPadding(5, 22, 5, 10)
         })
     }
@@ -302,7 +305,75 @@ class MainActivity : Activity() {
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: ""
     }
 
-    private fun processImages(mime: String, quality: Int = 92) {
+    private fun showPhotoCompressionSettings() {
+        if (selectedFiles.isEmpty()) { toast("Pilih foto terlebih dahulu."); return }
+        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        val photos = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
+        if (photos.isEmpty()) { toast("Tidak ada foto pada pilihan."); return }
+        val sizes = photos.map { uri ->
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst()) it.getLong(0).coerceAtLeast(0L) else 0L
+            } ?: 0L
+        }
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 4) }
+        val title = TextView(this).apply { textSize = 20f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFF176B82.toInt()) }
+        val summary = TextView(this).apply { textSize = 13f; setTextColor(0xFFD6E3F5.toInt()); setPadding(0, 8, 0, 8) }
+        val seek = SeekBar(this).apply { max = 85; progress = 65 }
+        panel.addView(TextView(this).apply { text = "Kualitas JPEG: kualitas tinggi menghasilkan file lebih besar. Foto asli tidak ditimpa."; textSize = 13f; setTextColor(0xFF9FB1CC.toInt()) })
+        panel.addView(title); panel.addView(seek); panel.addView(summary)
+        fun refresh() {
+            val quality = (seek.progress + 10).coerceIn(10, 95)
+            val original = sizes.sum()
+            // Heuristic only: actual size depends on image content and encoder.
+            val ratio = (0.12 + quality / 100.0 * 0.78)
+            val estimated = (original * ratio).toLong()
+            title.text = "Kualitas $quality%"
+            summary.text = "Jumlah foto: ${photos.size}\nUkuran awal: ${formatBytes(original)}\nPerkiraan hasil: ${formatBytes(estimated)}\nEstimasi, bukan jaminan ukuran akhir."
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) = refresh()
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+        refresh()
+        AlertDialog.Builder(this).setTitle("Kompres foto").setView(panel)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Mulai kompres") { _, _ -> processImages("image/jpeg", seek.progress + 10, "_compressed") }
+            .show()
+    }
+
+    private fun enhancePhotosBatch() {
+        if (selectedFiles.isEmpty()) { toast("Pilih foto terlebih dahulu."); return }
+        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        val photos = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
+        if (photos.isEmpty()) { toast("Tidak ada foto pada pilihan."); return }
+        setProgress(0, "Meningkatkan kualitas ${photos.size} foto")
+        executor.execute {
+            var success = 0
+            var failed = 0
+            photos.forEachIndexed { index, uri ->
+                var original: Bitmap? = null
+                var enhanced: Bitmap? = null
+                val temp = File(cacheDir, "mmc_enhanced_${System.nanoTime()}.jpg")
+                try {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    val options = BitmapFactory.Options().apply { inSampleSize = calculateSample(bounds.outWidth, bounds.outHeight); inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                    original = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                        ?: throw IllegalArgumentException("Gambar tidak dapat dibaca.")
+                    enhanced = ImageEnhancer.enhance(original!!, 55)
+                    temp.outputStream().use { if (!enhanced!!.compress(Bitmap.CompressFormat.JPEG, 94, it)) error("Gagal menyimpan foto.") }
+                    val base = displayName(uri).substringBeforeLast('.', "photo")
+                    if (copyToChosenFolder(temp, "${base}_enhanced_${index + 1}.jpg", "image/jpeg")) success++ else failed++
+                } catch (_: Exception) { failed++ }
+                finally { original?.recycle(); enhanced?.recycle(); temp.delete() }
+                setProgress((index + 1) * 100 / photos.size, "Peningkatan foto ${index + 1}/${photos.size}")
+            }
+            runOnUiThread { status.text = "Peningkatan foto selesai: $success berhasil, $failed gagal. Pemrosesan offline; file asli tetap utuh." }
+        }
+    }
+
+    private fun processImages(mime: String, quality: Int = 92, outputSuffix: String = "_converted") {
         if (selectedFiles.isEmpty()) { toast("Pilih file terlebih dahulu."); return }
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
         val images = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
@@ -334,7 +405,7 @@ class MainActivity : Activity() {
                     val encoded = temp.outputStream().use { image.compress(format, quality, it) }
                     if (!encoded) throw IllegalStateException("Gagal mengodekan foto.")
                     val base = displayName(uri).substringBeforeLast('.', "photo")
-                    if (copyToChosenFolder(temp, "${base}_converted_${index + 1}$extension", mime)) success++ else skipped++
+                    if (copyToChosenFolder(temp, "${base}${outputSuffix}_${index + 1}$extension", mime)) success++ else skipped++
                     temp.delete()
                 } catch (_: Exception) { skipped++ }
                 finally { bitmap?.recycle() }
@@ -416,20 +487,20 @@ class MainActivity : Activity() {
             setTextColor(0xFF176B82.toInt())
             setPadding(0, 12, 0, 8)
         }
-        val summary = TextView(this).apply { textSize = 13f; setTextColor(0xFF34445A.toInt()) }
-        val estimate = TextView(this).apply { textSize = 13f; setTextColor(0xFF52627A.toInt()); setPadding(0, 8, 0, 8) }
+        val summary = TextView(this).apply { textSize = 13f; setTextColor(0xFFD6E3F5.toInt()) }
+        val estimate = TextView(this).apply { textSize = 13f; setTextColor(0xFF9FB1CC.toInt()); setPadding(0, 8, 0, 8) }
         val seek = SeekBar(this).apply { max = 75; progress = compressionPercent - 10 }
         panel.addView(TextView(this).apply {
             text = "Geser untuk menentukan target pengurangan ukuran. Video asli tetap aman dan tidak ditimpa."
             textSize = 13f
-            setTextColor(0xFF52627A.toInt())
+            setTextColor(0xFF9FB1CC.toInt())
         })
         panel.addView(percentLabel)
         panel.addView(seek)
         panel.addView(TextView(this).apply {
             text = "10% • Kualitas lebih tinggi                         85% • Ukuran lebih kecil"
             textSize = 10f
-            setTextColor(0xFF718096.toInt())
+            setTextColor(0xFF8FA4C2.toInt())
         })
         panel.addView(summary)
         panel.addView(estimate)
@@ -498,6 +569,10 @@ class MainActivity : Activity() {
                         convertNextVideo()
                     }
                 }
+            },
+            onProgress = { filePercent ->
+                val overall = ((videoIndex * 100) + filePercent) / videoQueue.size.coerceAtLeast(1)
+                setProgress(overall, (if (compressVideoQueue) "Kompres video " else "Konversi video ") + index + "/" + videoQueue.size)
             },
             onError = {
                 temp.delete()
@@ -660,7 +735,7 @@ class MainActivity : Activity() {
     private fun setProgress(value: Int, label: String) {
         runOnUiThread {
             val percent = value.coerceIn(0, 100)
-            progressBar.progress = percent
+            progressBar.setProgress(percent, true)
             progressLabel.text = label + " • " + percent + "%"
         }
     }
