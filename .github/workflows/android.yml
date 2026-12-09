@@ -1,18 +1,28 @@
-name: Android CI
+name: Media Master Converter - Android Build
 
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   pull_request:
     branches: [ main ]
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
   workflow_dispatch:
+
+concurrency:
+  group: media-master-android-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
   build:
-    name: Build APK and source archive
+    name: Build one APK + source package
     runs-on: ubuntu-latest
     steps:
       - name: Checkout source
@@ -29,29 +39,41 @@ jobs:
         with:
           gradle-version: '8.9'
 
-      - name: Verify Gradle configuration
-        run: gradle --no-daemon tasks
+      - name: Verify project
+        run: gradle --no-daemon :app:tasks
 
-      - name: Build debug APK
-        run: gradle --no-daemon :app:assembleDebug
+      - name: Build exactly one debug APK
+        run: gradle --no-daemon clean :app:assembleDebug
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
-        with:
-          name: MediaMasterConverter-debug
-          path: app/build/outputs/apk/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
+      - name: Verify APK output
+        shell: bash
+        run: |
+          set -euo pipefail
+          APK="app/build/outputs/apk/debug/app-debug.apk"
+          test -s "$APK"
+          COUNT=$(find app/build/outputs/apk -type f -name '*.apk' | wc -l)
+          if [ "$COUNT" -ne 1 ]; then
+            echo "Expected exactly one APK, found $COUNT"
+            find app/build/outputs/apk -type f -name '*.apk'
+            exit 1
+          fi
+          mkdir -p package
+          cp "$APK" package/MediaMasterConverter.apk
 
       - name: Create source ZIP
         run: |
-          zip -r MediaMasterConverter-source.zip . \
-            -x 'MediaMasterConverter-source.zip' '.git/*' '*/build/*' '.gradle/*'
+          zip -r package/MediaMasterConverter-source.zip . \
+            -x '.git/*' '*/build/*' '.gradle/*' 'package/*' '*.iml'
 
-      - name: Upload source ZIP
+      - name: Create one delivery package
+        run: |
+          cd package
+          zip -q MediaMasterConverter-Package.zip MediaMasterConverter.apk MediaMasterConverter-source.zip
+
+      - name: Upload single delivery artifact
         uses: actions/upload-artifact@v4
         with:
-          name: MediaMasterConverter-source
-          path: MediaMasterConverter-source.zip
+          name: MediaMasterConverter-Package
+          path: package/MediaMasterConverter-Package.zip
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
