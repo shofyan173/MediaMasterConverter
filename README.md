@@ -11,16 +11,17 @@
 - Video conversion: MP4 (H.264 video + AAC audio), using AndroidX Media3 Transformer.
 - Video compression: H.264 export requesting a 1.5 Mbps target bitrate.
 - Extract audio from video and transcode to AAC in an M4A container.
-- AI-assisted offline person-background removal to transparent PNG using ML Kit selfie segmentation.
+- AI-assisted subject-background removal to transparent PNG using ML Kit Subject Segmentation (people, pets, and objects). The model is downloaded through Google Play services on first use; after download, segmentation can run on-device.
 - Gemini Developer API settings with user-provided API key, selectable model name, local preference storage, and connection test.
 
 ## Important limitations (not yet complete)
-- AI background removal currently segments people; it is not yet a universal object remover.
+- Subject segmentation supports people, pets, and objects, but results depend on image quality and subject separation; it cannot guarantee perfect removal for every object or scene. ML Kit's subject segmentation is currently beta.
 - Supported input codecs depend on Android/device decoders. Some video formats may fail on certain devices.
 - Video compression currently uses a fixed target bitrate and does not yet offer resolution/codec presets.
 - Folder scan limit is 5,000 media items and depends on the selected document provider.
-- Gemini connection test and text generation client are active when the user supplies a valid API key and model. No API key is bundled. The Gemini API is not used for transparent cutout generation.
+- Gemini connection test and text generation client are active when the user supplies a valid API key and supported Gemini 3.5+ model. The app defaults to `gemini-3.8-flash`. No API key is bundled. The Gemini API is not used for transparent cutout generation.
 - Progress percentage is reported across batch items; an individual video encoder may not expose a reliable fine-grained percentage on every device.
+- The supplied MC logo is used as the Android launcher icon.
 - No claim of device-level QA until the APK has been tested on physical Android 8+ devices.
 
 ## Build
