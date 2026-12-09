@@ -479,7 +479,7 @@ class MainActivity : Activity() {
         }
         val uri = videoQueue[videoIndex]
         val index = videoIndex + 1
-        setProgress((videoIndex * 100) / videoQueue.size, "Konversi video " + index + "/" + videoQueue.size)
+        setProgress((videoIndex * 100) / videoQueue.size, (if (compressVideoQueue) "Kompres video " else "Konversi video ") + index + "/" + videoQueue.size)
         val temp = File(cacheDir, "mmc_video_${System.nanoTime()}.mp4")
         activeProcessor = VideoProcessor(
             this,
