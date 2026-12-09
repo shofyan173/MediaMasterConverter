@@ -11,14 +11,16 @@
 - Video conversion: MP4 (H.264 video + AAC audio), using AndroidX Media3 Transformer.
 - Video compression: H.264 export requesting a 1.5 Mbps target bitrate.
 - Extract audio from video and transcode to AAC in an M4A container.
-- Offline person-background removal to transparent PNG using ML Kit selfie segmentation.
+- AI-assisted offline person-background removal to transparent PNG using ML Kit selfie segmentation.
+- Gemini Developer API settings with user-provided API key, selectable model name, local preference storage, and connection test.
 
 ## Important limitations (not yet complete)
-- Background removal is optimized for people; it is not a universal object remover.
+- AI background removal currently segments people; it is not yet a universal object remover.
 - Supported input codecs depend on Android/device decoders. Some video formats may fail on certain devices.
 - Video compression currently uses a fixed target bitrate and does not yet offer resolution/codec presets.
 - Folder scan limit is 5,000 media items and depends on the selected document provider.
-- Gemini API settings and online AI integration are not active yet. No API key is bundled.
+- Gemini connection test and text generation client are active when the user supplies a valid API key and model. No API key is bundled. The Gemini API is not used for transparent cutout generation.
+- Progress percentage is reported across batch items; an individual video encoder may not expose a reliable fine-grained percentage on every device.
 - No claim of device-level QA until the APK has been tested on physical Android 8+ devices.
 
 ## Build
