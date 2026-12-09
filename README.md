@@ -1,35 +1,44 @@
 # Media Master Converter
 
-Offline-first Android media toolkit. Minimum Android version: **Android 8.0 (API 26)**.
+**One Android app for photo, video, and audio tasks.** Offline-first, Android 8.0 (API 26) and newer.
 
-## Implemented in the current source
-- Android Kotlin application scaffold and Android Storage Access Framework integration.
-- Select multiple individual media files or recursively scan a selected source folder (up to 5,000 media items).
-- Choose a separate output folder; source files are read-only and outputs are created as new files.
-- Batch photo conversion to JPEG or PNG.
-- JPEG compression preset (75% quality) and PNG export.
-- Offline MP4 video conversion using AndroidX Media3 Transformer (H.264 video + AAC audio).
-- Video compression preset requesting a 1.5 Mbps H.264 bitrate (device encoders may apply supported settings/fallbacks).
-- Batch audio extraction/transcoding from video to AAC in an M4A/MP4 audio container.
-- Offline person-background removal using the bundled ML Kit selfie segmentation model; exports transparent PNG.
+## Current app functions
+- Select multiple files or scan a source folder recursively (up to 5,000 media items).
+- Select a separate output folder using Android's Storage Access Framework.
+- Source files are read only; processed results are written as new files.
+- Photo export: JPG, PNG, and WEBP.
+- Photo compression: configurable JPEG/WEBP quality presets in the app.
+- Video conversion: MP4 (H.264 video + AAC audio), using AndroidX Media3 Transformer.
+- Video compression: H.264 export requesting a 1.5 Mbps target bitrate.
+- Extract audio from video and transcode to AAC in an M4A container.
+- Offline person-background removal to transparent PNG using ML Kit selfie segmentation.
 
-## Known limitations / next work
-- ML Kit selfie segmentation is optimized for people, not arbitrary objects/products.
-- Folder scanning is capped at 5,000 media files and depends on the selected Android document provider.
-- Format support and encoder performance depend on the Android device's installed codecs.
-- Add output format/quality controls, progress percentage, pause/resume, and queue management.
-- Add Gemini API settings and optional online AI workflows. No API key is bundled in the app.
-- Add broader photo formats, image metadata/EXIF preservation, and advanced video presets.
-
-Do not treat planned items above as implemented.
+## Important limitations (not yet complete)
+- Background removal is optimized for people; it is not a universal object remover.
+- Supported input codecs depend on Android/device decoders. Some video formats may fail on certain devices.
+- Video compression currently uses a fixed target bitrate and does not yet offer resolution/codec presets.
+- Folder scan limit is 5,000 media items and depends on the selected document provider.
+- Gemini API settings and online AI integration are not active yet. No API key is bundled.
+- No claim of device-level QA until the APK has been tested on physical Android 8+ devices.
 
 ## Build
-Requires JDK 17 and Gradle 8.9:
+JDK 17 and Gradle 8.9:
 ```bash
-gradle --no-daemon :app:assembleDebug
+gradle --no-daemon clean :app:assembleDebug
 ```
 
-APK output: `app/build/outputs/apk/debug/app-debug.apk`.
+The app build produces one APK:
+`app/build/outputs/apk/debug/app-debug.apk`
 
-## GitHub Actions
-Workflow: `.github/workflows/android.yml`. Runs on pushes and pull requests to `main`, and can be started manually from the Actions tab. It uploads the debug APK and source ZIP as workflow artifacts.
+## GitHub Actions delivery
+Workflow: `.github/workflows/android.yml`
+
+- Cancels an older in-progress build when a newer commit is pushed.
+- Ignores documentation-only changes.
+- Verifies exactly one APK is produced.
+- Publishes one artifact named `MediaMasterConverter-Package`.
+- Inside the downloaded package:
+  - `MediaMasterConverter.apk`
+  - `MediaMasterConverter-source.zip`
+
+The APK is the single installable Android application. The source ZIP is only the project source, not a second app.
