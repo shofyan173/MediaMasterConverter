@@ -369,6 +369,108 @@ class MainActivity : Activity() {
         convertNextVideo()
     }
 
+    private data class VideoInfo(val durationMs: Long, val bitrate: Int, val sizeBytes: Long)
+
+    private fun readVideoInfo(uri: Uri): VideoInfo {
+        val retriever = MediaMetadataRetriever()
+        try {
+            retriever.setDataSource(this, uri)
+            val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
+            val bitrate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0
+            val size = contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst()) it.getLong(0).coerceAtLeast(0L) else 0L
+            } ?: 0L
+            return VideoInfo(duration, bitrate, size)
+        } finally { retriever.release() }
+    }
+
+    private fun estimatedTargetVideoBitrate(info: VideoInfo, reductionPercent: Int): Int {
+        val sourceTotal = if (info.bitrate > 0) info.bitrate.toLong()
+            else if (info.durationMs > 0 && info.sizeBytes > 0) info.sizeBytes * 8_000L / info.durationMs
+            else 1_500_000L
+        val desiredTotal = sourceTotal * (100 - reductionPercent).coerceIn(10, 85) / 100L
+        val sourceVideo = (sourceTotal - 96_000L).coerceAtLeast(120_000L)
+        return (desiredTotal - 96_000L).coerceAtLeast(120_000L).coerceAtMost(sourceVideo).toInt()
+    }
+
+    private fun formatBytes(bytes: Long): String {
+        if (bytes <= 0L) return "Tidak diketahui"
+        return String.format(java.util.Locale.US, "%.1f MB", bytes / (1024.0 * 1024.0))
+    }
+
+    private fun estimateCompressedSize(info: VideoInfo, reductionPercent: Int): Long {
+        if (info.durationMs <= 0L) return 0L
+        val outputBitrate = estimatedTargetVideoBitrate(info, reductionPercent).toLong() + 96_000L
+        return outputBitrate * info.durationMs / 8_000L
+    }
+
+    private fun showCompressionSettings() {
+        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        val videos = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
+        if (videos.isEmpty()) { toast("Pilih satu atau beberapa video terlebih dahulu."); return }
+        val infos = videos.map { uri -> runCatching { readVideoInfo(uri) }.getOrDefault(VideoInfo(0L, 0, 0L)) }
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 4) }
+        val percentLabel = TextView(this).apply {
+            textSize = 21f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFF176B82.toInt())
+            setPadding(0, 12, 0, 8)
+        }
+        val summary = TextView(this).apply { textSize = 13f; setTextColor(0xFF34445A.toInt()) }
+        val estimate = TextView(this).apply { textSize = 13f; setTextColor(0xFF52627A.toInt()); setPadding(0, 8, 0, 8) }
+        val seek = SeekBar(this).apply { max = 75; progress = compressionPercent - 10 }
+        panel.addView(TextView(this).apply {
+            text = "Geser untuk menentukan target pengurangan ukuran. Video asli tetap aman dan tidak ditimpa."
+            textSize = 13f
+            setTextColor(0xFF52627A.toInt())
+        })
+        panel.addView(percentLabel)
+        panel.addView(seek)
+        panel.addView(TextView(this).apply {
+            text = "10% • Kualitas lebih tinggi                         85% • Ukuran lebih kecil"
+            textSize = 10f
+            setTextColor(0xFF718096.toInt())
+        })
+        panel.addView(summary)
+        panel.addView(estimate)
+        fun refreshEstimate() {
+            val reduction = seek.progress + 10
+            compressionPercent = reduction
+            val originalBytes = infos.sumOf { it.sizeBytes }
+            val outputBytes = infos.indices.sumOf { estimateCompressedSize(infos[it], reduction) }
+            percentLabel.text = "Target pengurangan $reduction%"
+            summary.text = "File: ${videos.size} video\nUkuran awal: ${formatBytes(originalBytes)}"
+            estimate.text = "Perkiraan hasil: ${formatBytes(outputBytes)}\nPerkiraan, hasil akhir tergantung encoder perangkat."
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) = refreshEstimate()
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+        refreshEstimate()
+        val dialog = AlertDialog.Builder(this).setTitle("Kompres video").setView(panel)
+            .setNegativeButton("Batal", null).setPositiveButton("Mulai kompres", null).create()
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                dialog.dismiss()
+                startVideoCompression(compressionPercent)
+            }
+        }
+        dialog.show()
+    }
+
+    private fun startVideoCompression(reductionPercent: Int) {
+        compressionPercent = reductionPercent
+        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        videoQueue = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
+        if (videoQueue.isEmpty()) { toast("Pilih video terlebih dahulu."); return }
+        compressVideoQueue = true
+        videoIndex = 0
+        videoSuccess = 0
+        videoFailed = 0
+        convertNextVideo()
+    }
+
     private fun convertNextVideo() {
         if (videoIndex >= videoQueue.size) {
             status.text = "Konversi video selesai: $videoSuccess berhasil, $videoFailed gagal."
