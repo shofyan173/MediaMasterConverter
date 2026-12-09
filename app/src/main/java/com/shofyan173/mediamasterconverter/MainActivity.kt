@@ -338,7 +338,7 @@ class MainActivity : Activity() {
         refresh()
         AlertDialog.Builder(this).setTitle("Kompres foto").setView(panel)
             .setNegativeButton("Batal", null)
-            .setPositiveButton("Mulai kompres") { _, _ -> processImages("image/jpeg", seek.progress + 10) }
+            .setPositiveButton("Mulai kompres") { _, _ -> processImages("image/jpeg", seek.progress + 10, "_compressed") }
             .show()
     }
 
@@ -373,7 +373,7 @@ class MainActivity : Activity() {
         }
     }
 
-    private fun processImages(mime: String, quality: Int = 92) {
+    private fun processImages(mime: String, quality: Int = 92, outputSuffix: String = "_converted") {
         if (selectedFiles.isEmpty()) { toast("Pilih file terlebih dahulu."); return }
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
         val images = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
@@ -405,7 +405,7 @@ class MainActivity : Activity() {
                     val encoded = temp.outputStream().use { image.compress(format, quality, it) }
                     if (!encoded) throw IllegalStateException("Gagal mengodekan foto.")
                     val base = displayName(uri).substringBeforeLast('.', "photo")
-                    if (copyToChosenFolder(temp, "${base}_converted_${index + 1}$extension", mime)) success++ else skipped++
+                    if (copyToChosenFolder(temp, "${base}${outputSuffix}_${index + 1}$extension", mime)) success++ else skipped++
                     temp.delete()
                 } catch (_: Exception) { skipped++ }
                 finally { bitmap?.recycle() }
