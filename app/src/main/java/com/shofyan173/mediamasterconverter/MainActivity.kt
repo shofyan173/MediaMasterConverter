@@ -5,6 +5,8 @@ import android.app.AlertDialog
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.drawable.GradientDrawable
+import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.os.Bundle
 import android.provider.DocumentsContract
@@ -16,6 +18,7 @@ import android.widget.EditText
 import android.widget.Spinner
 import android.widget.ArrayAdapter
 import android.widget.ProgressBar
+import android.widget.SeekBar
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -36,6 +39,7 @@ class MainActivity : Activity() {
     private var videoSuccess = 0
     private var videoFailed = 0
     private var compressVideoQueue = false
+    private var compressionPercent = 35
     private var activeProcessor: VideoProcessor? = null
     private var activeAudioProcessor: AudioProcessor? = null
     private var audioQueue: List<Uri> = emptyList()
@@ -64,18 +68,32 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL
             setPadding(0, 0, 0, 20)
         }
-        content.addView(TextView(this).apply {
-            text = "Media Master Converter"
-            textSize = 26f
-            setTextColor(0xFF17243A.toInt())
-            setPadding(0, 8, 0, 4)
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 22, 22, 22)
+            background = roundedBackground(0xFF17243A.toInt(), 24)
+            elevation = 5f
+        }
+        hero.addView(TextView(this).apply {
+            text = "✦  MEDIA MASTER"
+            textSize = 12f
+            letterSpacing = 0.16f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFF7FE7F2.toInt())
         })
-        content.addView(TextView(this).apply {
-            text = "Offline-first video & photo toolkit"
-            textSize = 14f
-            setTextColor(0xFF617086.toInt())
-            setPadding(0, 0, 0, 20)
+        hero.addView(TextView(this).apply {
+            text = "Converter"
+            textSize = 30f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+            setPadding(0, 6, 0, 3)
         })
+        hero.addView(TextView(this).apply {
+            text = "Semua kebutuhan media dalam satu aplikasi"
+            textSize = 13f
+            setTextColor(0xFFD5DFEC.toInt())
+        })
+        content.addView(hero, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8 })
         addSection(content, "1. SUMBER & TUJUAN")
         addAction(content, "Pilih file media (bisa banyak)") { chooseFiles() }
         addAction(content, "Pilih seluruh folder sumber") { chooseSourceFolder() }
@@ -102,8 +120,8 @@ class MainActivity : Activity() {
         addAction(content, "AI hapus background semua subjek → PNG transparan") { removeBackgroundBatch() }
 
         addSection(content, "3. VIDEO & AUDIO")
-        addAction(content, "Konversi video ke MP4 (H.264/AAC)") { startVideoConversion(false) }
-        addAction(content, "Kompres video (target 1,5 Mbps)") { startVideoConversion(true) }
+        addAction(content, "⇄   Konversi video ke MP4") { startVideoConversion(false) }
+        addAction(content, "▣   Kompres video • atur ukuran & kualitas") { showCompressionSettings() }
         addAction(content, "Ekstrak audio video ke AAC / M4A") { extractAudioBatch() }
 
         addSection(content, "4. AI & PENGATURAN")
@@ -124,23 +142,38 @@ class MainActivity : Activity() {
         setContentView(root)
     }
 
+    private fun roundedBackground(color: Int, radiusDp: Int, strokeColor: Int? = null): GradientDrawable =
+        GradientDrawable().apply {
+            setColor(color)
+            cornerRadius = radiusDp * resources.displayMetrics.density
+            if (strokeColor != null) setStroke(resources.displayMetrics.density.toInt().coerceAtLeast(1), strokeColor)
+        }
+
     private fun addAction(parent: LinearLayout, label: String, action: () -> Unit) {
         parent.addView(Button(this).apply {
             text = label
             isAllCaps = false
+            textSize = 14f
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(18, 15, 18, 15)
+            setTextColor(0xFF21334A.toInt())
+            background = roundedBackground(0xFFFFFFFF.toInt(), 16, 0xFFE2E9F2.toInt())
+            elevation = 2f
+            stateListAnimator = null
             setOnClickListener { action() }
         }, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply {
-            bottomMargin = 8
+            bottomMargin = 9
         })
     }
 
     private fun addSection(parent: LinearLayout, label: String) {
         parent.addView(TextView(this).apply {
             text = label
-            textSize = 12f
+            textSize = 11f
+            letterSpacing = 0.10f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFF52627A.toInt())
-            setPadding(4, 20, 4, 8)
+            setTextColor(0xFF65758B.toInt())
+            setPadding(5, 22, 5, 10)
         })
     }
 
