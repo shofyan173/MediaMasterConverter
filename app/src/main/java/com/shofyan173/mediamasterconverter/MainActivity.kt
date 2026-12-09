@@ -16,12 +16,12 @@ import android.widget.TextView
 import android.widget.Toast
 import java.io.File
 import java.io.FileInputStream
-import java.nio.ByteBuffer
 import java.util.concurrent.Executors
 
 class MainActivity : Activity() {
     private val pickFiles = 100
     private val pickFolder = 101
+    private val pickSourceFolder = 102
     private val executor = Executors.newSingleThreadExecutor()
     private var outputFolder: Uri? = null
     private var selectedFiles: List<Uri> = emptyList()
@@ -66,6 +66,7 @@ class MainActivity : Activity() {
             setPadding(0, 0, 0, 20)
         })
         addAction(content, "Pilih file (bisa banyak)") { chooseFiles() }
+        addAction(content, "Pilih folder sumber (batch)") { chooseSourceFolder() }
         addAction(content, "Pilih folder hasil") { chooseOutputFolder() }
         addAction(content, "Kompres / konversi foto ke JPG") { processImages("image/jpeg") }
         addAction(content, "Konversi foto ke PNG") { processImages("image/png") }
@@ -133,6 +134,48 @@ class MainActivity : Activity() {
                 val flags = data.flags and (Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
                 try { contentResolver.takePersistableUriPermission(folder, flags) } catch (_: Exception) { }
                 status.text = "Folder hasil dipilih. File asli tidak akan diubah."
+            }
+            pickSourceFolder -> {
+                val folder = data.data ?: return
+                val flags = data.flags and Intent.FLAG_GRANT_READ_URI_PERMISSION
+                try { contentResolver.takePersistableUriPermission(folder, flags) } catch (_: Exception) { }
+                status.text = "Memindai folder sumber..."
+                executor.execute {
+                    val found = mutableListOf<Uri>()
+                    try {
+                        scanFolder(folder, DocumentsContract.getTreeDocumentId(folder), found, 0)
+                    } catch (_: Exception) { }
+                    runOnUiThread {
+                        selectedFiles = (selectedFiles + found).distinct()
+                        status.text = "Folder dipindai: ${found.size} media ditemukan. Total pilihan: ${selectedFiles.size}."
+                    }
+                }
+            }
+        }
+    }
+
+    private fun chooseSourceFolder() {
+        startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), pickSourceFolder)
+    }
+
+    private fun scanFolder(tree: Uri, documentId: String, results: MutableList<Uri>, depth: Int) {
+        if (depth > 20 || results.size >= 5000) return
+        val children = DocumentsContract.buildChildDocumentsUriUsingTree(tree, documentId)
+        val projection = arrayOf(
+            DocumentsContract.Document.COLUMN_DOCUMENT_ID,
+            DocumentsContract.Document.COLUMN_MIME_TYPE
+        )
+        contentResolver.query(children, projection, null, null, null)?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_DOCUMENT_ID)
+            val mimeColumn = cursor.getColumnIndexOrThrow(DocumentsContract.Document.COLUMN_MIME_TYPE)
+            while (cursor.moveToNext() && results.size < 5000) {
+                val childId = cursor.getString(idColumn)
+                val mime = cursor.getString(mimeColumn) ?: ""
+                if (mime == DocumentsContract.Document.MIME_TYPE_DIR) {
+                    scanFolder(tree, childId, results, depth + 1)
+                } else if (mime.startsWith("image/") || mime.startsWith("video/") || mime.startsWith("audio/")) {
+                    results.add(DocumentsContract.buildDocumentUriUsingTree(tree, childId))
+                }
             }
         }
     }
