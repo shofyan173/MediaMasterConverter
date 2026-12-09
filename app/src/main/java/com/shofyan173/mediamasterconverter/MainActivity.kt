@@ -47,7 +47,7 @@ class MainActivity : Activity() {
     private var audioSuccess = 0
     private var audioFailed = 0
     private lateinit var status: TextView
-    private lateinit var fileList: TextView
+    private lateinit var selectedFilesView: TextView
     private lateinit var progressLabel: TextView
     private lateinit var progressBar: ProgressBar
     private val preferences by lazy { getSharedPreferences("media_master_settings", MODE_PRIVATE) }
@@ -101,7 +101,7 @@ class MainActivity : Activity() {
         header.addView(neonButton("⚙") { currentPage = "settings"; render() }, LinearLayout.LayoutParams(48, 46))
         root.addView(header)
 
-        if (!::fileList.isInitialized) fileList = TextView(this)
+        if (!::selectedFilesView.isInitialized) selectedFilesView = TextView(this)
         if (!::status.isInitialized) status = TextView(this)
         if (!::progressLabel.isInitialized) progressLabel = TextView(this)
         if (!::progressBar.isInitialized) progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
@@ -301,8 +301,8 @@ class MainActivity : Activity() {
         addAction(parent, "Pilih folder sumber") { chooseSourceFolder() }
         addAction(parent, "Pilih folder penyimpanan hasil") { chooseOutputFolder() }
         addAction(parent, "Kosongkan pilihan file") { selectedFiles = emptyList(); updateFileList(); status.text = "Pilihan file dikosongkan." }
-        fileList = TextView(this).apply { text = "Belum ada file dipilih."; textSize = 12f; setTextColor(0xFFDCE9FF.toInt()); setPadding(14,14,14,14); background = roundedBackground(0xFF111B2D.toInt(),16,0xFF263B59.toInt()) }
-        parent.addView(fileList)
+        selectedFilesView = TextView(this).apply { text = "Belum ada file dipilih."; textSize = 12f; setTextColor(0xFFDCE9FF.toInt()); setPadding(14,14,14,14); background = roundedBackground(0xFF111B2D.toInt(),16,0xFF263B59.toInt()) }
+        parent.addView(selectedFilesView)
         status = TextView(this).apply { text = "Siap memproses media. File asli tetap aman."; textSize = 12f; setTextColor(0xFFB6C6E2.toInt()); setPadding(4,14,4,4) }
         parent.addView(status)
         progressLabel = TextView(this).apply { text = "Siap • 0%"; textSize = 12f; setTextColor(0xFF9FB1CC.toInt()); setPadding(2,8,2,6) }
@@ -943,7 +943,7 @@ class MainActivity : Activity() {
     private fun updateFileList() {
         val names = selectedFiles.take(25).mapIndexed { i, uri -> (i + 1).toString() + ". " + displayName(uri) }
         val suffix = if (selectedFiles.size > 25) "\n... dan " + (selectedFiles.size - 25) + " file lainnya" else ""
-        fileList.text = if (names.isEmpty()) "Belum ada file dipilih." else "FILE TERPILIH (" + selectedFiles.size + ")\n" + names.joinToString("\n") + suffix
+        selectedFilesView.text = if (names.isEmpty()) "Belum ada file dipilih." else "FILE TERPILIH (" + selectedFiles.size + ")\n" + names.joinToString("\n") + suffix
     }
 
     private fun setProgress(value: Int, label: String) {
