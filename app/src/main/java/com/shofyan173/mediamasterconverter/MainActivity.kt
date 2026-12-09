@@ -99,7 +99,7 @@ class MainActivity : Activity() {
         addAction(content, "Kompres foto JPG (75%)") { processImages("image/jpeg", 75) }
         addAction(content, "Konversi foto ke PNG") { processImages("image/png") }
         addAction(content, "Konversi / kompres foto ke WEBP") { processImages("image/webp", 80) }
-        addAction(content, "Hapus background manusia → PNG transparan (offline)") { removeBackgroundBatch() }
+        addAction(content, "AI hapus background semua subjek → PNG transparan") { removeBackgroundBatch() }
 
         addSection(content, "3. VIDEO & AUDIO")
         addAction(content, "Konversi video ke MP4 (H.264/AAC)") { startVideoConversion(false) }
@@ -445,7 +445,7 @@ class MainActivity : Activity() {
                     }
                     original = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
                         ?: throw IllegalArgumentException("Gambar tidak dapat dibaca.")
-                    cutout = BackgroundRemover.removePersonBackground(original!!)
+                    cutout = BackgroundRemover.removeSubjectBackground(original!!)
                     temp.outputStream().use { out ->
                         if (!cutout!!.compress(Bitmap.CompressFormat.PNG, 100, out)) {
                             throw IllegalStateException("Gagal menyimpan PNG transparan.")
@@ -462,7 +462,7 @@ class MainActivity : Activity() {
                 setProgress((index + 1) * 100 / images.size, "AI background remover " + (index + 1) + "/" + images.size)
             }
             runOnUiThread {
-                status.text = "Background remover selesai: $success berhasil, $failed gagal. Model ini dioptimalkan untuk foto manusia."
+                status.text = "AI penghapus background selesai: $success berhasil, $failed gagal. Mendukung manusia, hewan, dan objek; model diunduh saat pertama kali digunakan."
             }
         }
     }
@@ -494,7 +494,7 @@ class MainActivity : Activity() {
             }
             dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener {
                 val key = keyInput.text.toString().trim()
-                val model = modelInput.text.toString().trim().ifBlank { "gemini-2.5-flash" }
+                val model = modelSpinner.selectedItem.toString()
                 if (key.isBlank()) { keyInput.error = "API key wajib diisi"; return@setOnClickListener }
                 preferences.edit().putString("gemini_key", key).putString("gemini_model", model).apply()
                 dialog.getButton(AlertDialog.BUTTON_NEUTRAL).isEnabled = false
