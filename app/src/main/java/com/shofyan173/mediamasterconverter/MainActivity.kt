@@ -51,6 +51,7 @@ class MainActivity : Activity() {
     private lateinit var progressLabel: TextView
     private lateinit var progressBar: ProgressBar
     private val preferences by lazy { getSharedPreferences("media_master_settings", MODE_PRIVATE) }
+    private var currentPage = "home"
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -60,89 +61,298 @@ class MainActivity : Activity() {
     }
 
     private fun render() {
+        window.statusBarColor = 0xFF070B18.toInt()
+        window.navigationBarColor = 0xFF070B18.toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 28, 24, 24)
-            setBackgroundColor(0xFF080D1B.toInt())
+            setPadding(16, 12, 16, 8)
+            setBackgroundColor(0xFF070B18.toInt())
         }
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(4, 8, 4, 14)
+        }
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(TextView(this).apply {
+            text = "✦ MEDIA MASTER"
+            textSize = 11f
+            letterSpacing = .18f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFF55E9FF.toInt())
+        })
+        brand.addView(TextView(this).apply {
+            text = when(currentPage) {
+                "home" -> "Converter"
+                "history" -> "Riwayat Proses"
+                "settings" -> "Pengaturan"
+                "about" -> "Tentang Aplikasi"
+                "photo" -> "Kompres Foto"
+                "video" -> "Kompres Video"
+                "background" -> "Hapus Background"
+                "tools" -> "Semua Fitur"
+                else -> "Media Master Converter"
+            }
+            textSize = 22f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+        })
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        header.addView(neonButton("⚙") { currentPage = "settings"; render() }, LinearLayout.LayoutParams(48, 46))
+        root.addView(header)
+
         val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, 20)
+            setPadding(0, 0, 0, 18)
         }
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(22, 22, 22, 22)
-            background = roundedBackground(0xFF121D33.toInt(), 24, 0xFF21D4E8.toInt())
-            elevation = 5f
+        when(currentPage) {
+            "home" -> buildHomePage(content)
+            "history" -> buildHistoryPage(content)
+            "settings" -> buildSettingsPage(content)
+            "about" -> buildAboutPage(content)
+            "photo" -> buildPhotoPage(content)
+            "video" -> buildVideoPage(content)
+            "background" -> buildBackgroundPage(content)
+            else -> buildHomePage(content)
         }
-        hero.addView(TextView(this).apply {
-            text = "✦  MEDIA MASTER"
-            textSize = 12f
-            letterSpacing = 0.16f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFF7FE7F2.toInt())
-        })
-        hero.addView(TextView(this).apply {
-            text = "Converter"
-            textSize = 30f
-            setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFFFFFFFF.toInt())
-            setPadding(0, 6, 0, 3)
-        })
-        hero.addView(TextView(this).apply {
-            text = "Semua kebutuhan media dalam satu aplikasi"
-            textSize = 13f
-            setTextColor(0xFFD5DFEC.toInt())
-        })
-        content.addView(hero, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8 })
-        addSection(content, "1. SUMBER & TUJUAN")
-        addAction(content, "Pilih file media (bisa banyak)") { chooseFiles() }
-        addAction(content, "Pilih seluruh folder sumber") { chooseSourceFolder() }
-        addAction(content, "Pilih folder penyimpanan hasil") { chooseOutputFolder() }
-        addAction(content, "Kosongkan pilihan file") {
-            selectedFiles = emptyList()
-            updateFileList()
-            status.text = "Pilihan file dikosongkan."
-        }
-
-        fileList = TextView(this).apply {
-            text = "Belum ada file dipilih."
-            textSize = 13f
-            setTextColor(0xFFE6F0FF.toInt())
-            setPadding(14, 14, 14, 14)
-            background = roundedBackground(0xFF111B2D.toInt(), 16, 0xFF263B59.toInt())
-        }
-        content.addView(fileList)
-        addSection(content, "2. FOTO & AI")
-        addAction(content, "Konversi foto ke JPG") { processImages("image/jpeg") }
-        addAction(content, "Kompres foto • atur kualitas & estimasi") { showPhotoCompressionSettings() }
-        addAction(content, "Tingkatkan kualitas foto (offline)") { enhancePhotosBatch() }
-        addAction(content, "Konversi foto ke PNG") { processImages("image/png") }
-        addAction(content, "Konversi / kompres foto ke WEBP") { processImages("image/webp", 80) }
-        addAction(content, "AI hapus background semua subjek → PNG transparan") { removeBackgroundBatch() }
-
-        addSection(content, "3. VIDEO & AUDIO")
-        addAction(content, "⇄   Konversi video ke MP4") { startVideoConversion(false) }
-        addAction(content, "▣   Kompres video • atur ukuran & kualitas") { showCompressionSettings() }
-        addAction(content, "Ekstrak audio video ke AAC / M4A") { extractAudioBatch() }
-
-        addSection(content, "4. AI & PENGATURAN")
-        addAction(content, "Pengaturan Gemini API") { showGeminiSettings() }
-        status = TextView(this).apply {
-            text = "Pilih file dan folder hasil. File asli tidak akan ditimpa."
-            textSize = 13f
-            setTextColor(0xFFD6E3F5.toInt())
-            setPadding(4, 18, 4, 8)
-        }
-        content.addView(status)
-        progressLabel = TextView(this).apply { text = "Siap • 0%"; textSize = 12f; setTextColor(0xFF9FB1CC.toInt()); setPadding(2, 12, 2, 6) }
-        content.addView(progressLabel)
-        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = 0 }
-        content.addView(progressBar, LinearLayout.LayoutParams(-1, 12).apply { bottomMargin = 18 })
         scroll.addView(content)
         root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(4, 8, 4, 4)
+            background = roundedBackground(0xFF10182C.toInt(), 22, 0xFF273A66.toInt())
+        }
+        listOf(Triple("home","⌂","Beranda"), Triple("history","◷","Riwayat"),
+            Triple("settings","⚙","Pengaturan"), Triple("about","ⓘ","Tentang")).forEach { item ->
+            val selected = currentPage == item.first
+            val tab = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                setPadding(2, 4, 2, 4)
+                setOnClickListener { currentPage = item.first; render() }
+            }
+            tab.addView(TextView(this).apply {
+                text = item.second; textSize = 21f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(if(selected) 0xFF43E9FF.toInt() else 0xFF8794B4.toInt())
+            })
+            tab.addView(TextView(this).apply {
+                text = item.third; textSize = 10f
+                gravity = android.view.Gravity.CENTER
+                setTypeface(null, if(selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                setTextColor(if(selected) 0xFF43E9FF.toInt() else 0xFFB4BED3.toInt())
+            })
+            nav.addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        root.addView(nav, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8 })
         setContentView(root)
+    }
+
+    private fun neonButton(label: String, action: () -> Unit): TextView = TextView(this).apply {
+        text = label; textSize = 22f; gravity = android.view.Gravity.CENTER
+        setTextColor(0xFFFFFFFF.toInt())
+        background = roundedBackground(0xFF172440.toInt(), 16, 0xFF3B8BCE.toInt())
+        setOnClickListener { action() }
+    }
+
+    private fun addHero(parent: LinearLayout) {
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 24, 22, 22)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF073A78.toInt(), 0xFF32106C.toInt(), 0xFF15162F.toInt())).apply {
+                cornerRadius = 28f
+                setStroke(2, 0xFF4C7BFF.toInt())
+            }
+            elevation = 8f
+        }
+        hero.addView(TextView(this).apply {
+            text = "◉  M C"; textSize = 36f; gravity = android.view.Gravity.CENTER
+            setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFF63E9FF.toInt())
+        })
+        hero.addView(TextView(this).apply {
+            text = "Media Master"; textSize = 27f; gravity = android.view.Gravity.CENTER
+            setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
+        })
+        hero.addView(TextView(this).apply {
+            text = "Converter"; textSize = 25f; gravity = android.view.Gravity.CENTER
+            setTypeface(null, android.graphics.Typeface.BOLD_ITALIC); setTextColor(0xFFE24BFF.toInt())
+        })
+        hero.addView(TextView(this).apply {
+            text = "Satu Aplikasi, Semua Solusi Media"; textSize = 13f
+            gravity = android.view.Gravity.CENTER; setTextColor(0xFFD8E8FF.toInt())
+            setPadding(0, 8, 0, 0)
+        })
+        parent.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 16 })
+    }
+
+    private fun featureCard(parent: LinearLayout, icon: String, title: String, subtitle: String,
+                           colors: IntArray, action: () -> Unit) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(14, 14, 12, 14)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
+                cornerRadius = 20f; setStroke(2, 0x665EDCFF)
+            }
+            setOnClickListener { action() }
+            elevation = 4f
+        }
+        card.addView(TextView(this).apply {
+            text = icon; textSize = 25f; setTextColor(0xFFFFFFFF.toInt())
+        })
+        card.addView(TextView(this).apply {
+            text = title; textSize = 15f; setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt()); setPadding(0, 8, 0, 2)
+        })
+        card.addView(TextView(this).apply {
+            text = subtitle; textSize = 11f; setTextColor(0xFFE4EDFF.toInt())
+        })
+        parent.addView(card, LinearLayout.LayoutParams(0, 116, 1f).apply { setMargins(4, 4, 4, 8) })
+    }
+
+    private fun addFeatureRow(parent: LinearLayout, a: Triple<String,String,String>, b: Triple<String,String,String>,
+                              ca: IntArray, cb: IntArray, actionA: () -> Unit, actionB: () -> Unit) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        featureCard(row, a.first, a.second, a.third, ca, actionA)
+        featureCard(row, b.first, b.second, b.third, cb, actionB)
+        parent.addView(row)
+    }
+
+    private fun sectionTitle(parent: LinearLayout, title: String, subtitle: String? = null) {
+        parent.addView(TextView(this).apply {
+            text = title.uppercase(); textSize = 11f; letterSpacing = .12f
+            setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFF55DFF8.toInt())
+            setPadding(4, 18, 4, 8)
+        })
+        if (subtitle != null) parent.addView(TextView(this).apply {
+            text = subtitle; textSize = 12f; setTextColor(0xFF9EABC8.toInt())
+            setPadding(4, 0, 4, 8)
+        })
+    }
+
+    private fun actionPanel(parent: LinearLayout, title: String, description: String, actionLabel: String, action: () -> Unit) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(16, 16, 16, 16)
+            background = roundedBackground(0xFF131F39.toInt(), 20, 0xFF3C4F82.toInt())
+        }
+        panel.addView(TextView(this).apply { text = title; textSize = 17f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt()) })
+        panel.addView(TextView(this).apply { text = description; textSize = 12f; setTextColor(0xFFB9C8E3.toInt()); setPadding(0, 6, 0, 12) })
+        panel.addView(neonButton(actionLabel) { action() }, LinearLayout.LayoutParams(-1, 48))
+        parent.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+    }
+
+    private fun comparisonPanel(parent: LinearLayout, beforeTitle: String, afterTitle: String, beforeIcon: String, afterIcon: String) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun sample(label: String, icon: String, gradient: IntArray): LinearLayout {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER
+                setPadding(8, 18, 8, 18)
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR, gradient).apply { cornerRadius = 16f }
+            }
+            box.addView(TextView(this).apply { text = icon; textSize = 42f; gravity = android.view.Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt()) })
+            box.addView(TextView(this).apply { text = label; textSize = 11f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt()) })
+            return box
+        }
+        row.addView(sample(beforeTitle, beforeIcon, intArrayOf(0xFF24517C.toInt(),0xFF17233E.toInt())), LinearLayout.LayoutParams(0, 132, 1f).apply { setMargins(2,2,5,2) })
+        row.addView(sample(afterTitle, afterIcon, intArrayOf(0xFF402080.toInt(),0xFF142A55.toInt())), LinearLayout.LayoutParams(0, 132, 1f).apply { setMargins(5,2,2,2) })
+        parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+        parent.addView(TextView(this).apply {
+            text = "←  SEBELUM                         SESUDAH  →"; textSize = 10f
+            gravity = android.view.Gravity.CENTER; setTextColor(0xFF9EB7E7.toInt())
+            setPadding(0, 0, 0, 12)
+        })
+    }
+
+    private fun buildHomePage(parent: LinearLayout) {
+        addHero(parent)
+        val summary = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(14, 12, 14, 12)
+            background = roundedBackground(0xFF111D36.toInt(), 16, 0xFF315A8D.toInt())
+        }
+        summary.addView(TextView(this).apply {
+            text = "✦  Semua alat media dalam satu tempat\nPilih file, tentukan hasil, lalu proses."; textSize = 12f
+            setTextColor(0xFFD7E7FF.toInt())
+        })
+        parent.addView(summary, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+        sectionTitle(parent, "Solusi Media", "Pilih fitur yang ingin digunakan")
+        val blue = intArrayOf(0xFF0755A9.toInt(),0xFF102B72.toInt())
+        val purple = intArrayOf(0xFF7020C6.toInt(),0xFF32106F.toInt())
+        val green = intArrayOf(0xFF008C72.toInt(),0xFF064B4A.toInt())
+        val orange = intArrayOf(0xFFB65B0A.toInt(),0xFF71320B.toInt())
+        val pink = intArrayOf(0xFFB31268.toInt(),0xFF60144F.toInt())
+        val cyan = intArrayOf(0xFF087C9A.toInt(),0xFF06485D.toInt())
+        addFeatureRow(parent, Triple("▧","Konversi Foto","JPG, PNG, WEBP"), Triple("▶","Konversi Video","MP4, H.264"),
+            blue,purple,{ chooseFiles(); toast("Pilih foto untuk dikonversi.") },{ chooseFiles(); toast("Pilih video untuk dikonversi.") })
+        addFeatureRow(parent, Triple("⇩","Kompres Foto","Atur kualitas & ukuran"), Triple("✦","Kompres Video","Estimasi ukuran hasil"),
+            green,orange,{ currentPage="photo"; render() },{ currentPage="video"; render() })
+        addFeatureRow(parent, Triple("✂","Hapus Background","AI • PNG transparan"), Triple("♫","Ekstrak Audio","Dari video ke M4A"),
+            pink,cyan,{ currentPage="background"; render() },{ extractAudioBatch() })
+        addFeatureRow(parent, Triple("✧","Tingkatkan Foto","Pemrosesan offline"), Triple("☁","Gemini AI","API key & model"),
+            purple,blue,{ enhancePhotosBatch() },{ currentPage="settings"; render(); showGeminiSettings() })
+        sectionTitle(parent, "File & Penyimpanan")
+        actionPanel(parent, "Kelola file media", "Pilih banyak file atau seluruh folder sumber dan tentukan folder hasil.", "PILIH FILE MEDIA") { chooseFiles() }
+        addAction(parent, "Pilih folder sumber") { chooseSourceFolder() }
+        addAction(parent, "Pilih folder penyimpanan hasil") { chooseOutputFolder() }
+        addAction(parent, "Kosongkan pilihan file") { selectedFiles = emptyList(); updateFileList(); status.text = "Pilihan file dikosongkan." }
+        fileList = TextView(this).apply { text = "Belum ada file dipilih."; textSize = 12f; setTextColor(0xFFDCE9FF.toInt()); setPadding(14,14,14,14); background = roundedBackground(0xFF111B2D.toInt(),16,0xFF263B59.toInt()) }
+        parent.addView(fileList)
+        status = TextView(this).apply { text = "Siap memproses media. File asli tetap aman."; textSize = 12f; setTextColor(0xFFB6C6E2.toInt()); setPadding(4,14,4,4) }
+        parent.addView(status)
+        progressLabel = TextView(this).apply { text = "Siap • 0%"; textSize = 12f; setTextColor(0xFF9FB1CC.toInt()); setPadding(2,8,2,6) }
+        parent.addView(progressLabel)
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max=100; progress=0; progressTintList=android.content.res.ColorStateList.valueOf(0xFF32DDF5.toInt()) }
+        parent.addView(progressBar, LinearLayout.LayoutParams(-1, 10).apply { bottomMargin=12 })
+        updateFileList()
+    }
+
+    private fun buildPhotoPage(parent: LinearLayout) {
+        sectionTitle(parent, "Kompres Foto", "Atur kualitas dan lihat estimasi sebelum memproses.")
+        comparisonPanel(parent, "ASLI", "KOMPRES", "▧", "▧")
+        actionPanel(parent, "Perbandingan ukuran", "Ukuran awal dan estimasi ukuran hasil akan dihitung dari foto yang dipilih.", "PILIH FOTO") { chooseFiles() }
+        actionPanel(parent, "Kualitas kompresi", "Geser pengaturan kualitas untuk menyeimbangkan ukuran file dan ketajaman foto.", "ATUR & KOMPRES SEKARANG") { showPhotoCompressionSettings() }
+        addAction(parent, "Konversi foto JPG") { processImages("image/jpeg") }
+        addAction(parent, "Konversi foto PNG") { processImages("image/png") }
+        addAction(parent, "Konversi foto WEBP") { processImages("image/webp",80) }
+    }
+
+    private fun buildVideoPage(parent: LinearLayout) {
+        sectionTitle(parent, "Kompres Video", "Pratinjau perbandingan dan estimasi ukuran hasil.")
+        comparisonPanel(parent, "VIDEO ASLI", "HASIL KOMPRES", "▶", "▶")
+        actionPanel(parent, "Pilih video", "Pilih satu atau beberapa video. File asli tidak akan ditimpa.", "PILIH VIDEO") { chooseFiles() }
+        actionPanel(parent, "Target kompresi", "Atur persentase pengurangan, bitrate, dan estimasi ukuran sebelum proses.", "ATUR KOMPRESI") { showCompressionSettings() }
+        addAction(parent, "Konversi video ke MP4") { startVideoConversion(false) }
+        addAction(parent, "Ekstrak audio video ke M4A") { extractAudioBatch() }
+    }
+
+    private fun buildBackgroundPage(parent: LinearLayout) {
+        sectionTitle(parent, "Hapus Background", "AI memisahkan subjek dari latar belakang.")
+        comparisonPanel(parent, "SEBELUM", "SESUDAH", "🖼", "✂")
+        actionPanel(parent, "Teknologi AI", "Berbasis Google ML Kit. Mendukung manusia, hewan, dan berbagai objek. Hasil PNG transparan.", "PILIH FOTO") { chooseFiles() }
+        actionPanel(parent, "Proses penghapusan", "Pilih foto lalu jalankan penghapus background secara offline setelah model tersedia.", "PROSES SEKARANG") { removeBackgroundBatch() }
+    }
+
+    private fun buildHistoryPage(parent: LinearLayout) {
+        sectionTitle(parent, "Riwayat Proses", "Ringkasan aktivitas pada sesi aplikasi ini.")
+        actionPanel(parent, "Status terakhir", "Riwayat hasil pemrosesan ditampilkan melalui status proses. File hasil tersimpan di folder tujuan yang Anda pilih.", "KEMBALI KE BERANDA") { currentPage="home"; render() }
+        if (::status.isInitialized) parent.addView(TextView(this).apply { text=status.text; textSize=13f; setTextColor(0xFFDCE9FF.toInt()); setPadding(14,14,14,14); background=roundedBackground(0xFF131F39.toInt(),16,0xFF304A78.toInt()) })
+        parent.addView(TextView(this).apply { text="Catatan: daftar riwayat permanen belum tersedia pada implementasi saat ini."; textSize=11f; setTextColor(0xFF91A2C2.toInt()); setPadding(4,12,4,4) })
+    }
+
+    private fun buildSettingsPage(parent: LinearLayout) {
+        sectionTitle(parent, "Pengaturan Aplikasi", "Atur layanan AI dan lokasi penyimpanan.")
+        actionPanel(parent, "Gemini AI", "Masukkan API key milik Anda dan pilih model Gemini.", "PENGATURAN GEMINI") { showGeminiSettings() }
+        actionPanel(parent, "Folder hasil", "Tentukan folder tujuan untuk file yang sudah diproses.", "PILIH FOLDER HASIL") { chooseOutputFolder() }
+        actionPanel(parent, "Folder sumber", "Pindai seluruh media dalam folder yang dipilih.", "PILIH FOLDER SUMBER") { chooseSourceFolder() }
+    }
+
+    private fun buildAboutPage(parent: LinearLayout) {
+        addHero(parent)
+        sectionTitle(parent, "Tentang Media Master Converter")
+        actionPanel(parent, "Satu aplikasi, semua solusi media", "Konversi foto dan video, kompresi, peningkatan foto, penghapus background AI, serta ekstraksi audio. Pemrosesan dilakukan di perangkat untuk fitur offline yang didukung.", "MULAI GUNAKAN") { currentPage="home"; render() }
+        parent.addView(TextView(this).apply { text="Versi aplikasi • Media Master Converter\nFile asli tidak ditimpa. Hasil disimpan di folder pilihan Anda."; textSize=12f; setTextColor(0xFFAFC1DF.toInt()); setPadding(6,12,6,12) })
     }
 
     private fun roundedBackground(color: Int, radiusDp: Int, strokeColor: Int? = null): GradientDrawable =
