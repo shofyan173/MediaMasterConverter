@@ -570,6 +570,10 @@ class MainActivity : Activity() {
                     }
                 }
             },
+            onProgress = { filePercent ->
+                val overall = ((videoIndex * 100) + filePercent) / videoQueue.size.coerceAtLeast(1)
+                setProgress(overall, (if (compressVideoQueue) "Kompres video " else "Konversi video ") + index + "/" + videoQueue.size)
+            },
             onError = {
                 temp.delete()
                 videoFailed++
@@ -731,7 +735,7 @@ class MainActivity : Activity() {
     private fun setProgress(value: Int, label: String) {
         runOnUiThread {
             val percent = value.coerceIn(0, 100)
-            progressBar.progress = percent
+            progressBar.setProgress(percent, true)
             progressLabel.text = label + " • " + percent + "%"
         }
     }
