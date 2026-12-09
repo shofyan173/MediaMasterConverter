@@ -29,6 +29,7 @@ class MainActivity : Activity() {
     private var videoIndex = 0
     private var videoSuccess = 0
     private var videoFailed = 0
+    private var compressVideoQueue = false
     private var activeProcessor: VideoProcessor? = null
     private var activeAudioProcessor: AudioProcessor? = null
     private var audioQueue: List<Uri> = emptyList()
@@ -262,6 +263,7 @@ class MainActivity : Activity() {
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
         videoQueue = selectedFiles.filter { contentResolver.getType(it)?.startsWith("video/") == true }
         if (videoQueue.isEmpty()) { toast("Pilih satu atau beberapa video terlebih dahulu."); return }
+        compressVideoQueue = compress
         videoIndex = 0
         videoSuccess = 0
         videoFailed = 0
@@ -302,7 +304,7 @@ class MainActivity : Activity() {
                 }
             }
         )
-        activeProcessor?.convertToMp4(uri, temp, if (compress) 1_500_000 else null)
+        activeProcessor?.convertToMp4(uri, temp, if (compressVideoQueue) 1_500_000 else null)
     }
 
     private fun extractAudioBatch() {
