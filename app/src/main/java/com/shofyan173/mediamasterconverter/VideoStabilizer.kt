@@ -9,6 +9,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.effect.MatrixTransformation
 import org.opencv.android.OpenCVLoader
 import org.opencv.calib3d.Calib3d
+import org.opencv.core.Core
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.MatOfByte
@@ -107,7 +108,7 @@ class VideoStabilizer(private val context: Context) {
                         sourcePoints, targetPoints, inlierMask,
                         Calib3d.RANSAC, 2.5, 1500, 0.995, 10
                     )
-                    val inliers = if (!inlierMask.empty()) CoreCount.countNonZero(inlierMask) else 0
+                    val inliers = if (!inlierMask.empty()) Core.countNonZero(inlierMask) else 0
                     if (!affine.empty() && affine.rows() == 2 && affine.cols() == 3 &&
                         inliers >= 10 && inliers.toDouble() / from.size >= 0.25) {
                         val dx = affine.get(0, 2)[0]
