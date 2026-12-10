@@ -39,6 +39,7 @@ class MainActivity : Activity() {
     private var videoIndex = 0
     private var videoSuccess = 0
     private var videoFailed = 0
+    private var videoNotReduced = 0
     private var compressionPercent = 35
     private var activeProcessor: VideoProcessor? = null
     private var activeAudioProcessor: AudioProcessor? = null
@@ -899,7 +900,7 @@ class MainActivity : Activity() {
         return sample
     }
 
-    private data class VideoInfo(val durationMs: Long, val bitrate: Int, val sizeBytes: Long)
+    private data class VideoInfo(val durationMs: Long, val bitrate: Int, val sizeBytes: Long, val height: Int)
 
     private fun readVideoInfo(uri: Uri): VideoInfo {
         val retriever = MediaMetadataRetriever()
@@ -907,10 +908,11 @@ class MainActivity : Activity() {
             retriever.setDataSource(this, uri)
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             val bitrate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             val size = contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
                 if (it.moveToFirst()) it.getLong(0).coerceAtLeast(0L) else 0L
             } ?: 0L
-            return VideoInfo(duration, bitrate, size)
+            return VideoInfo(duration, bitrate, size, height)
         } finally { retriever.release() }
     }
 
@@ -938,7 +940,7 @@ class MainActivity : Activity() {
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
         val videos = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
         if (videos.isEmpty()) { toast("Pilih satu atau beberapa video terlebih dahulu."); return }
-        val infos = videos.map { uri -> runCatching { readVideoInfo(uri) }.getOrDefault(VideoInfo(0L, 0, 0L)) }
+        val infos = videos.map { uri -> runCatching { readVideoInfo(uri) }.getOrDefault(VideoInfo(0L, 0, 0L, 0)) }
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 4) }
         val percentLabel = TextView(this).apply {
             textSize = 21f
@@ -1063,12 +1065,17 @@ class MainActivity : Activity() {
         videoIndex = 0
         videoSuccess = 0
         videoFailed = 0
+        videoNotReduced = 0
         convertNextVideo()
     }
 
     private fun convertNextVideo() {
         if (videoIndex >= videoQueue.size) {
-            status.text = "Kompresi selesai: $videoSuccess berhasil, $videoFailed gagal. File asli tetap aman."
+            status.text = if (videoNotReduced > 0) {
+                "Kompresi selesai: $videoSuccess berhasil, $videoFailed gagal. $videoNotReduced file berhasil dibuat tetapi ukurannya tidak lebih kecil. File asli tetap aman."
+            } else {
+                "Kompresi selesai: $videoSuccess berhasil, $videoFailed gagal. File asli tetap aman."
+            }
             activeProcessor = null
             setProgress(100, "Proses video selesai")
             return
@@ -1086,12 +1093,16 @@ class MainActivity : Activity() {
                     val base = displayName(uri).substringBeforeLast('.', "video")
                     val originalSize = runCatching { readVideoInfo(uri).sizeBytes }.getOrDefault(0L)
                     val outputIsLarger = originalSize > 0L && file.length() >= originalSize
-                    val copied = if (outputIsLarger) false else copyToChosenFolder(
+                    val validOutput = file.isFile && file.length() > 0L
+                    val copied = validOutput && copyToChosenFolder(
                         file, "${base}_compressed_$index.mp4", "video/mp4"
                     )
                     file.delete()
                     runOnUiThread {
-                        if (copied) videoSuccess++ else videoFailed++
+                        if (copied) {
+                            videoSuccess++
+                            if (outputIsLarger) videoNotReduced++
+                        } else videoFailed++
                         videoIndex++
                         setProgress(videoIndex * 100 / videoQueue.size, "Video $videoIndex/${videoQueue.size}")
                         convertNextVideo()
@@ -1115,7 +1126,8 @@ class MainActivity : Activity() {
         val targetBitrate = runCatching {
             estimatedTargetVideoBitrate(readVideoInfo(uri), compressionPercent)
         }.getOrDefault(800_000)
-        activeProcessor?.convertToMp4(uri, temp, targetBitrate)
+        val sourceHeight = runCatching { readVideoInfo(uri).height }.getOrDefault(0)
+        activeProcessor?.convertToMp4(uri, temp, targetBitrate, if (sourceHeight > 720) 720 else null)
     }
 
     private fun extractAudioBatch() {
