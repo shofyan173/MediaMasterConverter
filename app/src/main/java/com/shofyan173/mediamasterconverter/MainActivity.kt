@@ -346,6 +346,20 @@ class MainActivity : Activity() {
         control(videoColumn, "CONVERT VIDEO", 0xFF7020C6.toInt(), "Pilih format keluaran", { showVideoFormatSettings() })
         control(photoColumn, "PERJELAS FOTO", 0xFFB31268.toInt(), "Atur peningkatan kualitas", { showPhotoEnhancementSettings() })
         control(videoColumn, "PERJELAS VIDEO", 0xFF087C9A.toInt(), "Peningkatan video belum tersedia", { showVideoEnhancementNotice() })
+        control(photoColumn, "HAPUS BACKGROUND", 0xFFB31268.toInt(), "Hapus latar foto dengan AI", {
+            if (selectedFiles.none { mediaMimeType(it).startsWith("image/") }) {
+                chooseFiles("image/*")
+            } else {
+                removeBackgroundBatch()
+            }
+        })
+        control(videoColumn, "EKSTRAK AUDIO", 0xFF087C9A.toInt(), "Ambil suara video ke M4A", {
+            if (selectedFiles.none { mediaMimeType(it).startsWith("video/") }) {
+                chooseFiles("video/*")
+            } else {
+                extractAudioBatch()
+            }
+        })
         columns.addView(photoColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 5 })
         columns.addView(videoColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 5 })
         parent.addView(columns)
