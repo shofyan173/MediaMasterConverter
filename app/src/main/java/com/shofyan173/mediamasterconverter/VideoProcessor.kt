@@ -12,6 +12,7 @@ import androidx.media3.transformer.EditedMediaItem
 import androidx.media3.transformer.Effects
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
+import androidx.media3.effect.Presentation
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
@@ -44,8 +45,16 @@ class VideoProcessor(
         }
     }
 
-    fun convertToMp4(source: Uri, destination: File, targetVideoBitrate: Int? = null) {
-        startExport(source, destination, targetVideoBitrate, null)
+    fun convertToMp4(
+        source: Uri,
+        destination: File,
+        targetVideoBitrate: Int? = null,
+        maxHeight: Int? = null
+    ) {
+        val effects = maxHeight?.let {
+            Effects(emptyList(), listOf(Presentation.createForHeight(it)))
+        }
+        startExport(source, destination, targetVideoBitrate, effects)
     }
 
     /**
