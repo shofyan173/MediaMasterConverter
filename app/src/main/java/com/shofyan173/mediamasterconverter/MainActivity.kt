@@ -196,25 +196,50 @@ class MainActivity : Activity() {
     private fun featureCard(parent: LinearLayout, icon: String, title: String, subtitle: String,
                            colors: IntArray, action: () -> Unit) {
         val card = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(12, 12, 10, 12)
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(10, 10, 8, 10)
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
-                cornerRadius = 20f; setStroke(2, 0x665EDCFF)
+                cornerRadius = 18f
+                setStroke(2, 0x665EDCFF)
             }
             setOnClickListener { action() }
             elevation = 4f
+            isClickable = true
+            isFocusable = true
         }
-        card.addView(TextView(this).apply {
-            text = icon; textSize = 25f; setTextColor(0xFFFFFFFF.toInt())
+        val iconView = TextView(this).apply {
+            text = icon
+            textSize = 27f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
+            setShadowLayer(8f, 0f, 0f, 0x8855E9FF.toInt())
+        }
+        card.addView(iconView, LinearLayout.LayoutParams(34, -2))
+        val textColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(8, 0, 0, 0)
+        }
+        textColumn.addView(TextView(this).apply {
+            text = title
+            textSize = 12f
+            maxLines = 2
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
         })
-        card.addView(TextView(this).apply {
-            text = title; textSize = 14f; maxLines = 2; setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFFFFFFFF.toInt()); setPadding(0, 8, 0, 2)
+        textColumn.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 9f
+            maxLines = 3
+            setLineSpacing(1f, 1f)
+            setTextColor(0xFFE4EDFF.toInt())
+            setPadding(0, 3, 0, 0)
         })
-        card.addView(TextView(this).apply {
-            text = subtitle; textSize = 10f; maxLines = 2; setTextColor(0xFFE4EDFF.toInt())
+        card.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
+        parent.addView(card, LinearLayout.LayoutParams(0, 104, 1f).apply {
+            setMargins(4, 4, 4, 6)
         })
-        parent.addView(card, LinearLayout.LayoutParams(0, 112, 1f).apply { setMargins(4, 4, 4, 8) })
     }
 
     private fun addFeatureRow(parent: LinearLayout, a: Triple<String,String,String>, b: Triple<String,String,String>,
@@ -279,15 +304,15 @@ class MainActivity : Activity() {
         val orange = intArrayOf(0xFFB65B0A.toInt(),0xFF71320B.toInt())
         val pink = intArrayOf(0xFFB31268.toInt(),0xFF60144F.toInt())
         val cyan = intArrayOf(0xFF087C9A.toInt(),0xFF06485D.toInt())
-        addFeatureRow(parent, Triple("▧","Konversi Foto","JPG, PNG, WEBP"), Triple("▶","Konversi Video","MP4, H.264"),
+        addFeatureRow(parent, Triple("▧","Konversi Foto","Ubah format JPG, PNG, WEBP"), Triple("▶","Konversi Video","Ubah video ke MP4 H.264/AAC"),
             blue,purple,{ chooseFiles(); toast("Pilih foto untuk dikonversi.") },{ chooseFiles(); toast("Pilih video untuk dikonversi.") })
-        addFeatureRow(parent, Triple("⇩","Kompres Foto","Atur kualitas & ukuran"), Triple("✦","Kompres Video","Estimasi ukuran hasil"),
+        addFeatureRow(parent, Triple("⇩","Kompres Foto","Kecilkan ukuran file foto"), Triple("✦","Kompres Video","Atur kompresi & estimasi hasil"),
             green,orange,{ currentPage="photo"; render() },{ currentPage="video"; render() })
-        addFeatureRow(parent, Triple("✂","Hapus Background","AI • PNG transparan"), Triple("♫","Ekstrak Audio","Dari video ke M4A"),
+        addFeatureRow(parent, Triple("✂","Hapus Background","Hapus latar dengan AI"), Triple("♫","Ekstrak Audio","Ambil suara video ke M4A"),
             pink,cyan,{ currentPage="background"; render() },{ extractAudioBatch() })
-        addFeatureRow(parent, Triple("✧","Tingkatkan Foto","Pemrosesan offline"), Triple("☁","Gemini AI","API key & model"),
+        addFeatureRow(parent, Triple("✧","Tingkatkan Foto","Perbaiki kualitas foto"), Triple("☁","Gemini AI","Atur API key dan model AI"),
             purple,blue,{ enhancePhotosBatch() },{ currentPage="settings"; render(); showGeminiSettings() })
-        val sourceAction = neonButton("▤  PILIH FOLDER SUMBER") { chooseSourceFolder() }
+        val sourceAction = neonButton("▤  PILIH FOLDER SUMBER  •  Pindai isi folder") { chooseSourceFolder() }
         sourceAction.textSize = 12f
         parent.addView(sourceAction, LinearLayout.LayoutParams(-1, 42).apply { setMargins(4, 8, 4, 4) })
         selectedFilesView = TextView(this).apply { text = "Belum ada file dipilih"; textSize = 11f; setTextColor(0xFF9FB1CC.toInt()); setPadding(8, 8, 8, 4) }
