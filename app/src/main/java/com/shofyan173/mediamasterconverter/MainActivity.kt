@@ -309,6 +309,45 @@ class MainActivity : Activity() {
     }
 
     private fun buildHomePage(parent: LinearLayout) {
+        // Restore the app branding that was unintentionally omitted during the dashboard rebuild.
+        val brandBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(14, 12, 14, 12)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF073A78.toInt(), 0xFF32106C.toInt(), 0xFF15162F.toInt())).apply {
+                cornerRadius = 20f
+                setStroke(1, 0x665EDCFF)
+            }
+            elevation = 3f
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Logo Media Master Converter"
+        }
+        brandBanner.addView(logo, LinearLayout.LayoutParams(54, 54).apply { marginEnd = 13 })
+        val brandText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brandText.addView(TextView(this).apply {
+            text = "MEDIA MASTER"
+            textSize = 18f; includeFontPadding = false
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+        })
+        brandText.addView(TextView(this).apply {
+            text = "CONVERTER"
+            textSize = 16f; includeFontPadding = false; letterSpacing = .12f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFF63E9FF.toInt())
+        })
+        brandText.addView(TextView(this).apply {
+            text = "Satu Aplikasi, Semua Solusi Media"
+            textSize = 11f; setTextColor(0xFFD8E8FF.toInt())
+            setPadding(0, 4, 0, 0)
+        })
+        brandBanner.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
+        parent.addView(brandBanner, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+
         val intro = TextView(this).apply {
             text = "Pilih media, atur hasil, lalu tekan PROSES."
             textSize = 12f; setTextColor(0xFF9FB1CC.toInt()); setPadding(4, 0, 4, 12)
