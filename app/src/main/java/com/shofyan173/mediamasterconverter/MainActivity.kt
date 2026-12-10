@@ -1346,23 +1346,30 @@ class MainActivity : Activity() {
     }
 
     private fun buildGeminiChatPage(parent: LinearLayout) {
-        sectionTitle(parent, "Gemini AI Assistant", "Tanyakan apa saja tentang foto, video, kompresi, dan fitur aplikasi.")
+        sectionTitle(parent, "Gemini AI Assistant", "Asisten media yang terhubung langsung ke fitur Media Master.")
         if (preferences.getString("gemini_key", "").isNullOrBlank()) {
-            actionPanel(parent, "Hubungkan Gemini", "Masukkan API key pribadi dan pilih model Gemini terlebih dahulu.", "PENGATURAN GEMINI") { showGeminiSettings() }
+            actionPanel(parent, "Hubungkan Gemini", "Masukkan API key pribadi dan pilih model Gemini.", "PENGATURAN GEMINI") { showGeminiSettings() }
+        }
+
+        val chatCard = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(12, 12, 12, 12)
+            background = roundedBackground(0xFF0E172B.toInt(), 22, 0xFF29456E.toInt())
         }
         val chatArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         if (geminiMessages.isEmpty()) {
             chatArea.addView(TextView(this).apply {
-                text = "Halo! Saya Gemini Assistant.\n\nSaya bisa membantu memilih pengaturan kompresi, menjelaskan fitur, dan memberi saran pengolahan foto atau video. Apa yang ingin kamu lakukan?"
+                text = "Halo! Saya Gemini 👋\nPilih media atau tulis perintah, misalnya: Kompres video ini jadi 50%."
                 textSize = 14f; setTextColor(0xFFE6EEFF.toInt()); setPadding(14, 14, 14, 14)
-                background = roundedBackground(0xFF172440.toInt(), 16, 0xFF405B8A.toInt())
+                background = roundedBackground(0xFF172440.toInt(), 17, 0xFF355783.toInt())
             })
         }
         geminiMessages.forEach { message ->
             val bubble = TextView(this).apply {
-                text = message.second; textSize = 13f; setTextColor(0xFFEAF2FF.toInt())
+                text = message.second
+                textSize = 13f; setTextColor(0xFFEAF2FF.toInt())
                 setPadding(13, 11, 13, 11)
-                background = roundedBackground(if (message.first == "user") 0xFF075B70.toInt() else 0xFF172440.toInt(), 14)
+                background = roundedBackground(if (message.first == "user") 0xFF075B70.toInt() else 0xFF172440.toInt(), 16)
             }
             val wrapper = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1372,69 +1379,130 @@ class MainActivity : Activity() {
             }
             chatArea.addView(wrapper)
         }
+        if (selectedFiles.isNotEmpty()) {
+            chatArea.addView(TextView(this).apply {
+                text = "Lampiran • \${selectedFiles.size} file"
+                textSize = 11f; setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(0xFF73DFF5.toInt()); setPadding(4, 10, 4, 5)
+            })
+            val previews = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+            selectedFiles.take(6).forEach { uri ->
+                val mime = mediaMimeType(uri)
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(5, 5, 5, 5)
+                    background = roundedBackground(0xFF172440.toInt(), 12, 0xFF385477.toInt())
+                }
+                val thumb = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_CROP
+                    contentDescription = displayName(uri)
+                }
+                val lp = LinearLayout.LayoutParams(88, 76)
+                if (mime.startsWith("image/")) {
+                    try { contentResolver.openInputStream(uri)?.use { thumb.setImageBitmap(BitmapFactory.decodeStream(it)) } } catch (_: Exception) { }
+                } else if (mime.startsWith("video/")) {
+                    try {
+                        val retriever = MediaMetadataRetriever()
+                        retriever.setDataSource(this@MainActivity, uri)
+                        thumb.setImageBitmap(retriever.getFrameAtTime(0))
+                        retriever.release()
+                    } catch (_: Exception) { }
+                } else {
+                    thumb.setImageResource(android.R.drawable.ic_media_play)
+                    thumb.setBackgroundColor(0xFF253A5B.toInt())
+                }
+                tile.addView(thumb, lp)
+                tile.addView(TextView(this).apply {
+                    text = displayName(uri).take(16)
+                    textSize = 9f; maxLines = 1; setTextColor(0xFFD8E5F8.toInt())
+                })
+                previews.addView(tile, LinearLayout.LayoutParams(98, -2).apply { marginEnd = 7 })
+            }
+            chatArea.addView(ScrollView(this).apply {
+                isFillViewport = false
+                addView(previews)
+            }, LinearLayout.LayoutParams(-1, 112))
+            if (selectedFiles.size > 6) {
+                chatArea.addView(TextView(this).apply {
+                    text = "+ \${selectedFiles.size - 6} file lainnya"
+                    textSize = 10f; setTextColor(0xFFB9C8E3.toInt())
+                })
+            }
+        }
         pendingGeminiAction?.let { action ->
             val params = action.optJSONObject("parameters") ?: JSONObject()
-            parent.addView(TextView(this).apply {
-                text = "RENCANA GEMINI\\n" + action.optString("summary") + "\\nPengaturan: " + params.toString()
-                textSize = 12f; setTextColor(0xFFEAF2FF.toInt()); setPadding(13, 12, 13, 12)
-                background = roundedBackground(0xFF173B3A.toInt(), 14, 0xFF42DDB4.toInt())
-            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
-            parent.addView(neonButton("▶  JALANKAN PROSES") { executeGeminiAction() },
-                LinearLayout.LayoutParams(-1, 48).apply { bottomMargin = 8 })
-            parent.addView(neonButton("BATALKAN RENCANA") { pendingGeminiAction = null; render() },
-                LinearLayout.LayoutParams(-1, 42).apply { bottomMargin = 10 })
+            chatArea.addView(TextView(this).apply {
+                text = "Menjalankan: " + action.optString("summary") + "\n" + params.toString()
+                textSize = 11f; setTextColor(0xFFB8F6E8.toInt()); setPadding(10, 9, 10, 9)
+                background = roundedBackground(0xFF173B3A.toInt(), 12, 0xFF42DDB4.toInt())
+            })
         }
-        parent.addView(chatArea, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+        chatCard.addView(chatArea, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.BOTTOM
+            setPadding(7, 7, 7, 7)
+            background = roundedBackground(0xFF131F39.toInt(), 18, 0xFF405B8A.toInt())
+        }
+        val attach = TextView(this).apply {
+            text = "＋"; textSize = 25f; gravity = android.view.Gravity.CENTER
+            setTextColor(0xFF62E7FA.toInt())
+            setOnClickListener { chooseFiles("*/*") }
+        }
+        composer.addView(attach, LinearLayout.LayoutParams(42, 46))
         val input = EditText(this).apply {
-            hint = "Tulis pesan untuk Gemini..."; textSize = 14f; minLines = 2; maxLines = 4
+            hint = "Tulis perintah ke Gemini..."
+            textSize = 14f; minLines = 1; maxLines = 4
             setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0xFF9FB1CC.toInt())
-            setPadding(12, 10, 12, 10)
-            background = roundedBackground(0xFF131F39.toInt(), 14, 0xFF405B8A.toInt())
+            setPadding(8, 8, 8, 8)
+            background = null
         }
-        parent.addView(neonButton("＋  PILIH / TAMBAH FILE") { chooseFiles("*/*") },
-            LinearLayout.LayoutParams(-1, 42).apply { bottomMargin = 8 })
-        parent.addView(TextView(this).apply {
-            text = if (selectedFiles.isEmpty()) "Belum ada file dipilih." else
-                "File aktif: ${selectedFiles.size}\\n" + selectedFiles.take(8).joinToString("\\n") { "• " + displayName(it) }
-            textSize = 11f; setTextColor(0xFFB9C8E3.toInt()); setPadding(10, 8, 10, 8)
-        })
-        parent.addView(input, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
-        val send = neonButton("KIRIM PESAN  ➤") { }
+        composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        val send = TextView(this).apply {
+            text = "➤"; textSize = 21f; gravity = android.view.Gravity.CENTER
+            setTextColor(0xFF071321.toInt())
+            background = roundedBackground(0xFF55E9FF.toInt(), 14)
+        }
+        composer.addView(send, LinearLayout.LayoutParams(44, 44))
         send.setOnClickListener {
             val userText = input.text.toString().trim()
-            if (userText.isBlank()) { input.error = "Tulis pesan terlebih dahulu"; return@setOnClickListener }
+            if (userText.isBlank() && selectedFiles.isEmpty()) {
+                input.error = "Tulis perintah atau lampirkan media"
+                return@setOnClickListener
+            }
             val key = preferences.getString("gemini_key", "").orEmpty()
             val model = preferences.getString("gemini_model", "gemini-3.8-flash").orEmpty()
             if (key.isBlank()) { showGeminiSettings(); return@setOnClickListener }
-            geminiMessages.add("user" to userText)
-            send.isEnabled = false
-            send.text = "MENGHUBUNGI GEMINI..."
-            render()
+            val messageText = userText.ifBlank { "Tolong analisis media yang saya lampirkan dan tanyakan apa yang ingin saya lakukan." }
+            geminiMessages.add("user" to messageText)
+            val history = geminiMessages.takeLast(16).joinToString("\n") {
+                (if (it.first == "user") "Pengguna" else "Gemini") + ": " + it.second
+            }
+            val files = selectedFiles.map { displayName(it) + " (" + mediaMimeType(it) + ")" }
+            input.isEnabled = false; send.isEnabled = false; send.text = "…"
             executor.execute {
                 try {
-                    val history = geminiMessages.takeLast(16).joinToString("\\n") {
-                        (if (it.first == "user") "Pengguna" else "Gemini") + ": " + it.second
-                    }
-                    val files = selectedFiles.map { displayName(it) + " (" + mediaMimeType(it) + ")" }
                     val prompt = """
-Kamu pengendali tugas aplikasi Android Media Master Converter. Balas HANYA JSON valid tanpa markdown.
+Kamu adalah Gemini Assistant di aplikasi Android Media Master Converter.
+Balas HANYA JSON valid tanpa markdown.
 Skema chat: {"type":"chat","message":"jawaban"}.
 Skema aksi: {"type":"action","action":"nama_aksi","summary":"ringkasan","parameters":{...}}.
-Aksi whitelist:
-compress_photo { "quality": integer 10..95 }
-convert_photo { "format":"image/jpeg" atau "image/png" atau "image/webp" }
-enhance_photo { "quality": integer 10..100 }
+Whitelist aksi:
+compress_photo {"quality": integer 10..95}
+convert_photo {"format":"image/jpeg" atau "image/png" atau "image/webp"}
+enhance_photo {"quality": integer 10..100}
 remove_background {}
-compress_video { "reduction": integer 10..85 }
-enhance_video { "mode":"offline" }
+compress_video {"reduction": integer 10..85}
+enhance_video {"mode":"offline"}
 stabilize_video {}
 extract_audio {}
-Hanya buat aksi jika pengguna jelas meminta pemrosesan. Jika maksud belum jelas atau jenis file tidak cocok, gunakan type chat dan bertanya. Jangan pernah mengaku sudah memproses. Gunakan Bahasa Indonesia.
-File terpilih: ${files.joinToString("; ").ifBlank { "TIDAK ADA" }}
+Jika perintah jelas dan media cocok, keluarkan JSON action agar aplikasi langsung menjalankan mesin pemrosesan lokal. Jika belum jelas, tanyakan detailnya melalui type chat. Jangan pernah mengaku proses selesai sebelum aplikasi melakukannya. Gunakan Bahasa Indonesia.
+File terpilih: \${files.joinToString("; ").ifBlank { "TIDAK ADA" }}
 Percakapan:
-${history}
+\${history}
 Pesan terbaru:
-${userText}
+\${messageText}
 """.trimIndent()
                     val raw = GeminiClient.generate(key, model, prompt)
                     val jsonText = raw.substringAfter("{", "").let { "{" + it.substringBeforeLast("}", "") + "}" }
@@ -1445,28 +1513,30 @@ ${userText}
                                 val allowed = setOf("compress_photo","convert_photo","enhance_photo","remove_background","compress_video","enhance_video","stabilize_video","extract_audio")
                                 if (parsed.optString("action") in allowed) {
                                     pendingGeminiAction = parsed
-                                    geminiMessages.add("assistant" to ("Rencana siap: " + parsed.optString("summary") + ". Periksa lalu tekan JALANKAN PROSES."))
+                                    executeGeminiAction()
+                                    if (pendingGeminiAction == null) geminiMessages.add("assistant" to ("Perintah diteruskan ke pemrosesan aplikasi: " + parsed.optString("summary")))
                                 } else geminiMessages.add("assistant" to "Aksi tersebut tidak didukung.")
-                            } else geminiMessages.add("assistant" to parsed.optString("message", "Silakan jelaskan kebutuhanmu."))
+                            } else geminiMessages.add("assistant" to parsed.optString("message", "Boleh jelaskan lagi kebutuhanmu?"))
                             render()
                         }
                     }
                 } catch (error: Exception) {
                     runOnUiThread {
                         if (!isFinishing) {
-                            if (geminiMessages.isNotEmpty() && geminiMessages.last().first == "user") geminiMessages.removeAt(geminiMessages.lastIndex)
-                            toast("Gemini gagal: " + (error.message ?: "Periksa koneksi dan API key."))
+                            geminiMessages.add("assistant" to ("Maaf, Gemini gagal merespons: " + (error.message ?: "Periksa koneksi dan API key.")))
                             render()
                         }
                     }
                 }
             }
         }
-        parent.addView(send, LinearLayout.LayoutParams(-1, 48).apply { bottomMargin = 8 })
+        chatCard.addView(composer, LinearLayout.LayoutParams(-1, -2))
+        parent.addView(chatCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
         parent.addView(TextView(this).apply {
-            text = "Pengaturan API key dan model Gemini"; textSize = 11f
-            gravity = android.view.Gravity.CENTER; setTextColor(0xFF83DFF5.toInt())
-            setPadding(8, 10, 8, 10); setOnClickListener { showGeminiSettings() }
+            text = "Pengaturan API key dan model Gemini"
+            textSize = 11f; gravity = android.view.Gravity.CENTER
+            setTextColor(0xFF83DFF5.toInt()); setPadding(8, 8, 8, 8)
+            setOnClickListener { showGeminiSettings() }
         })
     }
 
