@@ -550,7 +550,6 @@ class MainActivity : Activity() {
         comparisonPanel(parent, "VIDEO ASLI", "HASIL KOMPRES", "▶", "▶")
         actionPanel(parent, "Pilih video", "Pilih satu atau beberapa video. File asli tidak akan ditimpa.", "PILIH VIDEO") { chooseFiles() }
         actionPanel(parent, "Target kompresi", "Atur persentase pengurangan, bitrate, dan estimasi ukuran sebelum proses.", "ATUR KOMPRESI") { showCompressionSettings() }
-        addAction(parent, "Konversi video ke MP4") { startVideoConversion(false) }
         addAction(parent, "Ekstrak audio video ke M4A") { extractAudioBatch() }
     }
 
@@ -1061,7 +1060,6 @@ class MainActivity : Activity() {
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
         videoQueue = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
         if (videoQueue.isEmpty()) { toast("Pilih video terlebih dahulu."); return }
-        compressVideoQueue = true
         videoIndex = 0
         videoSuccess = 0
         videoFailed = 0
