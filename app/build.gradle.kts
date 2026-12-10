@@ -21,6 +21,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "1.0.0"
+        // Keep native OpenCV binaries focused on common Android phone architectures.
+        ndk { abiFilters += setOf("arm64-v8a", "armeabi-v7a") }
     }
 
     compileOptions {
