@@ -387,15 +387,13 @@ class MainActivity : Activity() {
         control(videoColumn, "CONVERT VIDEO", 0xFF7020C6.toInt(), "Pilih format keluaran", { showVideoFormatSettings() })
         control(photoColumn, "PERJELAS FOTO", 0xFFB31268.toInt(), "Atur peningkatan kualitas", { showPhotoEnhancementSettings() })
         control(videoColumn, "PERJELAS VIDEO", 0xFF087C9A.toInt(), "Pilih metode saat menekan PROSES", { videoTask = "enhance"; videoEnhancementMode = null; toast("Jernihkan video ditambahkan. Tekan PROSES untuk memilih metode.") })
-        control(photoColumn, "HAPUS BACKGROUND", 0xFFB31268.toInt(), "Pilih tugas, lalu tekan PROSES", {
+        control(photoColumn, "HAPUS BACKGROUND", 0xFFB31268.toInt(), "Gunakan foto yang sudah dipilih", {
             photoTask = "background"
-            if (selectedFiles.none { mediaMimeType(it).startsWith("image/") }) chooseFiles("image/*")
-            else toast("Tugas hapus background dipilih. Tekan PROSES untuk menjalankan.")
+            toast("Tugas hapus background dipilih. Tekan PROSES untuk menjalankan.")
         })
-        control(videoColumn, "EKSTRAK AUDIO", 0xFF087C9A.toInt(), "Pilih tugas, lalu tekan PROSES", {
+        control(videoColumn, "EKSTRAK AUDIO", 0xFF087C9A.toInt(), "Gunakan video yang sudah dipilih", {
             videoTask = "audio"
-            if (selectedFiles.none { mediaMimeType(it).startsWith("video/") }) chooseFiles("video/*")
-            else toast("Tugas ekstrak audio dipilih. Tekan PROSES untuk menjalankan.")
+            toast("Tugas ekstrak audio dipilih. Tekan PROSES untuk menjalankan.")
         })
         columns.addView(photoColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 5 })
         columns.addView(videoColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 5 })
@@ -577,11 +575,11 @@ class MainActivity : Activity() {
         sectionTitle(parent, "Hapus Background", "AI memisahkan subjek dari latar belakang.")
         comparisonPanel(parent, "SEBELUM", "SESUDAH", "🖼", "✂")
         actionPanel(parent, "Teknologi AI", "Berbasis Google ML Kit. Mendukung manusia, hewan, dan berbagai objek. Hasil PNG transparan.", "PILIH FOTO") { chooseFiles() }
-        actionPanel(parent, "Pilih tugas", "Pilih foto, lalu tekan tombol PROSES di dashboard untuk menjalankan penghapus background.", "PILIH FOTO") {
+        actionPanel(parent, "Pilih tugas", "Gunakan foto yang sudah dipilih di dashboard. Tekan PROSES untuk menjalankan penghapus background.", "PILIH TUGAS") {
             photoTask = "background"
-            chooseFiles("image/*")
             currentPage = "home"
             render()
+            toast("Tugas hapus background dipilih. Tekan PROSES untuk menjalankan.")
         }
     }
 
@@ -600,17 +598,17 @@ class MainActivity : Activity() {
     }
     private fun buildToolsPage(parent: LinearLayout) {
         sectionTitle(parent, "Fitur tambahan", "Fitur ini tetap tersedia dan terpisah dari alur utama.")
-        actionPanel(parent, "Hapus Background", "Pilih foto dan tugas. Pemrosesan dimulai setelah tombol PROSES ditekan.", "PILIH FOTO") {
+        actionPanel(parent, "Hapus Background", "Gunakan foto yang sudah dipilih di dashboard. Pemrosesan dimulai setelah tombol PROSES ditekan.", "PILIH TUGAS") {
             photoTask = "background"
-            chooseFiles("image/*")
             currentPage = "home"
             render()
+            toast("Tugas hapus background dipilih. Tekan PROSES untuk menjalankan.")
         }
-        actionPanel(parent, "Ekstrak Audio", "Pilih video dan tugas. Pemrosesan dimulai setelah tombol PROSES ditekan.", "PILIH VIDEO") {
+        actionPanel(parent, "Ekstrak Audio", "Gunakan video yang sudah dipilih di dashboard. Pemrosesan dimulai setelah tombol PROSES ditekan.", "PILIH TUGAS") {
             videoTask = "audio"
-            chooseFiles("video/*")
             currentPage = "home"
             render()
+            toast("Tugas ekstrak audio dipilih. Tekan PROSES untuk menjalankan.")
         }
         actionPanel(parent, "Gemini AI", "Atur API key milik sendiri dan pilihan model Gemini.", "PENGATURAN GEMINI") { showGeminiSettings() }
         actionPanel(parent, "Folder hasil", "Tentukan lokasi penyimpanan seluruh hasil pemrosesan.", "PILIH FOLDER HASIL") { chooseOutputFolder() }
