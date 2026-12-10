@@ -9,6 +9,9 @@ import androidx.media3.common.MimeTypes
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.transformer.DefaultEncoderFactory
 import androidx.media3.transformer.EditedMediaItem
+import androidx.media3.transformer.Effects
+import androidx.media3.effect.Brightness
+import androidx.media3.effect.Contrast
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
@@ -42,7 +45,30 @@ class VideoProcessor(
     }
 
     fun convertToMp4(source: Uri, destination: File, targetVideoBitrate: Int? = null) {
-        val editedItem = EditedMediaItem.Builder(MediaItem.fromUri(source)).build()
+        startExport(source, destination, targetVideoBitrate, null)
+    }
+
+    /**
+     * Conservative offline enhancement. This applies a very mild color/contrast correction;
+     * it does not invent missing detail or claim AI upscaling/sharpening.
+     */
+    fun enhanceOfflineToMp4(source: Uri, destination: File) {
+        val effects = Effects(
+            emptyList(),
+            listOf(Brightness(0.015f), Contrast(0.08f))
+        )
+        startExport(source, destination, null, effects)
+    }
+
+    private fun startExport(
+        source: Uri,
+        destination: File,
+        targetVideoBitrate: Int?,
+        effects: Effects?
+    ) {
+        val itemBuilder = EditedMediaItem.Builder(MediaItem.fromUri(source))
+        if (effects != null) itemBuilder.setEffects(effects)
+        val editedItem = itemBuilder.build()
         val builder = Transformer.Builder(appContext)
             .setVideoMimeType(MimeTypes.VIDEO_H264)
             .setAudioMimeType(MimeTypes.AUDIO_AAC)
