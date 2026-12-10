@@ -117,10 +117,9 @@ class MainActivity : Activity() {
         if (!::status.isInitialized) status = TextView(this)
         if (!::progressLabel.isInitialized) progressLabel = TextView(this)
         if (!::progressBar.isInitialized) progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
-        val scroll = ScrollView(this)
         val content = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, 18)
+            setPadding(0, 0, 0, 8)
         }
         when(currentPage) {
             "home" -> buildHomePage(content)
@@ -134,8 +133,15 @@ class MainActivity : Activity() {
             "gemini" -> buildGeminiChatPage(content)
             else -> buildHomePage(content)
         }
-        scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        if (currentPage == "gemini") {
+            root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+            setContentView(root)
+            return
+        } else {
+            val scroll = ScrollView(this)
+            scroll.addView(content)
+            root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
 
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -1346,137 +1352,120 @@ class MainActivity : Activity() {
     }
 
     private fun buildGeminiChatPage(parent: LinearLayout) {
-        sectionTitle(parent, "Gemini AI Assistant", "Asisten media yang terhubung langsung ke fitur Media Master.")
-        if (preferences.getString("gemini_key", "").isNullOrBlank()) {
-            actionPanel(parent, "Hubungkan Gemini", "Masukkan API key pribadi dan pilih model Gemini.", "PENGATURAN GEMINI") { showGeminiSettings() }
+        // Full-screen conversational layout: messages scroll vertically; composer stays pinned.
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(2, 2, 2, 12)
         }
+        val titleColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleColumn.addView(TextView(this).apply {
+            text = "Gemini Assistant"; textSize = 21f
+            setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
+        })
+        titleColumn.addView(TextView(this).apply {
+            text = "Media Master Converter"; textSize = 13f; setTextColor(0xFF9FB4D3.toInt())
+        })
+        topBar.addView(titleColumn, LinearLayout.LayoutParams(0, -2, 1f))
+        topBar.addView(TextView(this).apply {
+            text = "⚙"; textSize = 23f; gravity = android.view.Gravity.CENTER
+            setTextColor(0xFF69E7F8.toInt()); setOnClickListener { showGeminiSettings() }
+        }, LinearLayout.LayoutParams(44, 48))
+        parent.addView(topBar)
 
-        val chatCard = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(12, 12, 12, 12)
-            background = roundedBackground(0xFF0E172B.toInt(), 22, 0xFF29456E.toInt())
+        val chatScroll = ScrollView(this).apply {
+            isFillViewport = true; clipToPadding = false; setPadding(0, 6, 0, 12)
+            descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
         }
-        val chatArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val chatArea = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(2, 4, 2, 12)
+        }
         if (geminiMessages.isEmpty()) {
             chatArea.addView(TextView(this).apply {
-                text = "Halo! Saya Gemini 👋\nPilih media atau tulis perintah, misalnya: Kompres video ini jadi 50%."
-                textSize = 14f; setTextColor(0xFFE6EEFF.toInt()); setPadding(14, 14, 14, 14)
-                background = roundedBackground(0xFF172440.toInt(), 17, 0xFF355783.toInt())
-            })
+                text = "Halo! 👋\nAku siap membantu mengolah foto, video, dan audio.\n\nKirim media atau tulis apa yang ingin kamu lakukan."
+                textSize = 17f; setLineSpacing(5f, 1.05f); setTextColor(0xFFEAF1FF.toInt())
+                setPadding(16, 15, 16, 15)
+                background = roundedBackground(0xFF172440.toInt(), 20, 0xFF344E78.toInt())
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 })
         }
         geminiMessages.forEach { message ->
+            val isUser = message.first == "user"
             val bubble = TextView(this).apply {
-                text = message.second
-                textSize = 13f; setTextColor(0xFFEAF2FF.toInt())
-                setPadding(13, 11, 13, 11)
-                background = roundedBackground(if (message.first == "user") 0xFF075B70.toInt() else 0xFF172440.toInt(), 16)
+                text = message.second; textSize = 16f; setLineSpacing(4f, 1.04f)
+                setTextColor(0xFFEAF1FF.toInt()); setPadding(16, 13, 16, 13)
+                background = roundedBackground(if (isUser) 0xFF075B70.toInt() else 0xFF192641.toInt(),
+                    20, if (isUser) 0xFF168AA0.toInt() else 0xFF344A70.toInt())
             }
             val wrapper = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
-                gravity = if (message.first == "user") android.view.Gravity.END else android.view.Gravity.START
-                setPadding(0, 5, 0, 5)
-                addView(bubble, LinearLayout.LayoutParams((resources.displayMetrics.widthPixels * .78f).toInt(), -2))
+                gravity = if (isUser) android.view.Gravity.END else android.view.Gravity.START
+                setPadding(if (isUser) 34 else 0, 5, if (isUser) 0 else 34, 5)
+                addView(bubble, LinearLayout.LayoutParams(-1, -2))
             }
-            chatArea.addView(wrapper)
+            chatArea.addView(wrapper, LinearLayout.LayoutParams(-1, -2))
         }
         if (selectedFiles.isNotEmpty()) {
             chatArea.addView(TextView(this).apply {
-                text = "Lampiran • \${selectedFiles.size} file"
-                textSize = 11f; setTypeface(null, android.graphics.Typeface.BOLD)
-                setTextColor(0xFF73DFF5.toInt()); setPadding(4, 10, 4, 5)
+                text = "Lampiran (\${selectedFiles.size})"; textSize = 13f
+                setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFF72E5F5.toInt())
+                setPadding(4, 10, 4, 7)
             })
-            val previews = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
-            selectedFiles.take(6).forEach { uri ->
+            selectedFiles.forEach { uri ->
                 val mime = mediaMimeType(uri)
-                val tile = LinearLayout(this).apply {
-                    orientation = LinearLayout.VERTICAL
-                    setPadding(5, 5, 5, 5)
-                    background = roundedBackground(0xFF172440.toInt(), 12, 0xFF385477.toInt())
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(10, 8, 10, 8)
+                    background = roundedBackground(0xFF15223B.toInt(), 14, 0xFF344B70.toInt())
                 }
-                val thumb = ImageView(this).apply {
-                    scaleType = ImageView.ScaleType.CENTER_CROP
-                    contentDescription = displayName(uri)
-                }
-                val lp = LinearLayout.LayoutParams(88, 76)
-                if (mime.startsWith("image/")) {
-                    try { contentResolver.openInputStream(uri)?.use { thumb.setImageBitmap(BitmapFactory.decodeStream(it)) } } catch (_: Exception) { }
-                } else if (mime.startsWith("video/")) {
-                    try {
-                        val retriever = MediaMetadataRetriever()
-                        retriever.setDataSource(this@MainActivity, uri)
-                        thumb.setImageBitmap(retriever.getFrameAtTime(0))
-                        retriever.release()
-                    } catch (_: Exception) { }
-                } else {
-                    thumb.setImageResource(android.R.drawable.ic_media_play)
-                    thumb.setBackgroundColor(0xFF253A5B.toInt())
-                }
-                tile.addView(thumb, lp)
-                tile.addView(TextView(this).apply {
-                    text = displayName(uri).take(16)
-                    textSize = 9f; maxLines = 1; setTextColor(0xFFD8E5F8.toInt())
-                })
-                previews.addView(tile, LinearLayout.LayoutParams(98, -2).apply { marginEnd = 7 })
-            }
-            chatArea.addView(ScrollView(this).apply {
-                isFillViewport = false
-                addView(previews)
-            }, LinearLayout.LayoutParams(-1, 112))
-            if (selectedFiles.size > 6) {
-                chatArea.addView(TextView(this).apply {
-                    text = "+ \${selectedFiles.size - 6} file lainnya"
-                    textSize = 10f; setTextColor(0xFFB9C8E3.toInt())
-                })
+                row.addView(TextView(this).apply {
+                    text = if (mime.startsWith("image/")) "▧" else if (mime.startsWith("video/")) "▶" else "♫"
+                    textSize = 25f; gravity = android.view.Gravity.CENTER; setTextColor(0xFF70E7F7.toInt())
+                }, LinearLayout.LayoutParams(42, 42))
+                row.addView(TextView(this).apply {
+                    text = displayName(uri); textSize = 14f; maxLines = 2; setTextColor(0xFFE8F0FF.toInt())
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                chatArea.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 6 })
             }
         }
         pendingGeminiAction?.let { action ->
-            val params = action.optJSONObject("parameters") ?: JSONObject()
             chatArea.addView(TextView(this).apply {
-                text = "Menjalankan: " + action.optString("summary") + "\n" + params.toString()
-                textSize = 11f; setTextColor(0xFFB8F6E8.toInt()); setPadding(10, 9, 10, 9)
-                background = roundedBackground(0xFF173B3A.toInt(), 12, 0xFF42DDB4.toInt())
+                text = "Menjalankan: " + action.optString("summary"); textSize = 14f
+                setTextColor(0xFFB8F6E8.toInt()); setPadding(12, 10, 12, 10)
+                background = roundedBackground(0xFF173B3A.toInt(), 14, 0xFF42DDB4.toInt())
             })
         }
-        chatCard.addView(chatArea, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+        chatScroll.addView(chatArea)
+        parent.addView(chatScroll, LinearLayout.LayoutParams(-1, 0, 1f))
 
         val composer = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.BOTTOM
-            setPadding(7, 7, 7, 7)
-            background = roundedBackground(0xFF131F39.toInt(), 18, 0xFF405B8A.toInt())
+            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(8, 7, 8, 7); background = roundedBackground(0xFF15213A.toInt(), 24, 0xFF405B8A.toInt())
         }
-        val attach = TextView(this).apply {
-            text = "＋"; textSize = 25f; gravity = android.view.Gravity.CENTER
-            setTextColor(0xFF62E7FA.toInt())
-            setOnClickListener { chooseFiles("*/*") }
-        }
-        composer.addView(attach, LinearLayout.LayoutParams(42, 46))
+        composer.addView(TextView(this).apply {
+            text = "＋"; textSize = 30f; gravity = android.view.Gravity.CENTER
+            setTextColor(0xFF70E7F7.toInt()); setOnClickListener { chooseFiles("*/*") }
+        }, LinearLayout.LayoutParams(48, 50))
         val input = EditText(this).apply {
-            hint = "Tulis perintah ke Gemini..."
-            textSize = 14f; minLines = 1; maxLines = 4
+            hint = "Ketik pesan..."; textSize = 16f; minLines = 1; maxLines = 5
             setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0xFF9FB1CC.toInt())
-            setPadding(8, 8, 8, 8)
-            background = null
+            setPadding(10, 9, 10, 9); background = null
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
         }
         composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
         val send = TextView(this).apply {
-            text = "➤"; textSize = 21f; gravity = android.view.Gravity.CENTER
-            setTextColor(0xFF071321.toInt())
-            background = roundedBackground(0xFF55E9FF.toInt(), 14)
+            text = "➤"; textSize = 23f; gravity = android.view.Gravity.CENTER
+            setTextColor(0xFF071321.toInt()); background = roundedBackground(0xFF55E9FF.toInt(), 18)
         }
-        composer.addView(send, LinearLayout.LayoutParams(44, 44))
+        composer.addView(send, LinearLayout.LayoutParams(48, 48))
         send.setOnClickListener {
             val userText = input.text.toString().trim()
-            if (userText.isBlank() && selectedFiles.isEmpty()) {
-                input.error = "Tulis perintah atau lampirkan media"
-                return@setOnClickListener
-            }
+            if (userText.isBlank() && selectedFiles.isEmpty()) { input.error = "Tulis pesan atau lampirkan media"; return@setOnClickListener }
             val key = preferences.getString("gemini_key", "").orEmpty()
             val model = preferences.getString("gemini_model", "gemini-3.8-flash").orEmpty()
             if (key.isBlank()) { showGeminiSettings(); return@setOnClickListener }
             val messageText = userText.ifBlank { "Tolong analisis media yang saya lampirkan dan tanyakan apa yang ingin saya lakukan." }
             geminiMessages.add("user" to messageText)
-            val history = geminiMessages.takeLast(16).joinToString("\n") {
+            val history = geminiMessages.takeLast(16).joinToString("\\n") {
                 (if (it.first == "user") "Pengguna" else "Gemini") + ": " + it.second
             }
             val files = selectedFiles.map { displayName(it) + " (" + mediaMimeType(it) + ")" }
@@ -1512,8 +1501,7 @@ Pesan terbaru:
                             if (parsed.optString("type") == "action") {
                                 val allowed = setOf("compress_photo","convert_photo","enhance_photo","remove_background","compress_video","enhance_video","stabilize_video","extract_audio")
                                 if (parsed.optString("action") in allowed) {
-                                    pendingGeminiAction = parsed
-                                    executeGeminiAction()
+                                    pendingGeminiAction = parsed; executeGeminiAction()
                                     if (pendingGeminiAction == null) geminiMessages.add("assistant" to ("Perintah diteruskan ke pemrosesan aplikasi: " + parsed.optString("summary")))
                                 } else geminiMessages.add("assistant" to "Aksi tersebut tidak didukung.")
                             } else geminiMessages.add("assistant" to parsed.optString("message", "Boleh jelaskan lagi kebutuhanmu?"))
@@ -1530,14 +1518,13 @@ Pesan terbaru:
                 }
             }
         }
-        chatCard.addView(composer, LinearLayout.LayoutParams(-1, -2))
-        parent.addView(chatCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+        parent.addView(composer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8; bottomMargin = 4 })
         parent.addView(TextView(this).apply {
-            text = "Pengaturan API key dan model Gemini"
-            textSize = 11f; gravity = android.view.Gravity.CENTER
-            setTextColor(0xFF83DFF5.toInt()); setPadding(8, 8, 8, 8)
-            setOnClickListener { showGeminiSettings() }
+            text = "Gemini • Pengaturan API dan model"; textSize = 12f
+            gravity = android.view.Gravity.CENTER; setTextColor(0xFF83DFF5.toInt())
+            setPadding(8, 5, 8, 3); setOnClickListener { showGeminiSettings() }
         })
+        chatScroll.post { chatScroll.fullScroll(ViewGroup.FOCUS_DOWN) }
     }
 
     private fun executeGeminiAction() {
