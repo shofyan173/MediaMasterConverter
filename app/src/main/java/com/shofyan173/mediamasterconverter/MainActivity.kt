@@ -385,6 +385,7 @@ class MainActivity : Activity() {
         control(photoColumn, "CONVERT FOTO", 0xFF7020C6.toInt(), "JPG • PNG • WEBP", { showPhotoFormatSettings() })
         control(photoColumn, "PERJELAS FOTO", 0xFFB31268.toInt(), "Atur peningkatan kualitas", { showPhotoEnhancementSettings() })
         control(videoColumn, "PERJELAS VIDEO", 0xFF087C9A.toInt(), "Pilih metode saat menekan PROSES", { videoTask = "enhance"; videoEnhancementMode = null; toast("Jernihkan video ditambahkan. Tekan PROSES untuk memilih metode.") })
+        control(videoColumn, "STABILKAN VIDEO", 0xFF145C9A.toInt(), "Kurangi guncangan kamera", { videoTask = "stabilize"; toast("Stabilisasi video dipilih. Tekan PROSES untuk menjalankan.") })
         control(photoColumn, "HAPUS BACKGROUND", 0xFFB31268.toInt(), "Gunakan foto yang sudah dipilih", {
             photoTask = "background"
             toast("Tugas hapus background dipilih. Tekan PROSES untuk menjalankan.")
@@ -531,6 +532,7 @@ class MainActivity : Activity() {
                     if (videoEnhancementMode == "offline" || videoEnhancementMode == "hybrid") startVideoEnhancementBatch()
                 }
                 "audio" -> extractAudioBatch()
+                "stabilize" -> startVideoStabilizationBatch()
             }
         }
         if (photos.isEmpty() && videos.isEmpty()) toast("Tidak ada media yang sesuai.")
@@ -1055,6 +1057,60 @@ class MainActivity : Activity() {
             }
         )
         activeProcessor?.enhanceOfflineToMp4(uri, temp)
+    }
+
+
+    private fun startVideoStabilizationBatch() {
+        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        videoQueue = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
+        if (videoQueue.isEmpty()) { toast("Pilih video terlebih dahulu."); return }
+        videoIndex = 0
+        videoSuccess = 0
+        videoFailed = 0
+        stabilizeNextVideo()
+    }
+
+    private fun stabilizeNextVideo() {
+        if (videoIndex >= videoQueue.size) {
+            status.text = "Stabilisasi selesai: " + videoSuccess + " berhasil, " + videoFailed + " gagal. File asli tetap aman."
+            activeProcessor = null
+            setProgress(100, "Stabilisasi video selesai")
+            return
+        }
+        val uri = videoQueue[videoIndex]
+        val index = videoIndex + 1
+        val temp = File(cacheDir, "mmc_stabilized_video_" + System.nanoTime() + ".mp4")
+        setProgress((videoIndex * 100) / videoQueue.size, "Analisis & stabilisasi video " + index + "/" + videoQueue.size)
+        activeProcessor = VideoProcessor(
+            this,
+            onComplete = { file ->
+                executor.execute {
+                    val base = displayName(uri).substringBeforeLast('.', "video")
+                    val copied = file.isFile && file.length() > 0L &&
+                        copyToChosenFolder(file, base + "_stabilized_" + index + ".mp4", "video/mp4")
+                    file.delete()
+                    runOnUiThread {
+                        if (copied) videoSuccess++ else videoFailed++
+                        videoIndex++
+                        stabilizeNextVideo()
+                    }
+                }
+            },
+            onProgress = { percent ->
+                val overall = ((videoIndex * 100) + percent) / videoQueue.size.coerceAtLeast(1)
+                setProgress(overall, "Stabilisasi video " + index + "/" + videoQueue.size)
+            },
+            onError = { message ->
+                temp.delete()
+                videoFailed++
+                videoIndex++
+                runOnUiThread {
+                    status.text = "Stabilisasi video " + index + " gagal: " + message
+                    stabilizeNextVideo()
+                }
+            }
+        )
+        activeProcessor?.stabilizeToMp4(uri, temp)
     }
 
     private fun startVideoCompression(reductionPercent: Int) {
