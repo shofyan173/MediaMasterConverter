@@ -287,8 +287,9 @@ class MainActivity : Activity() {
             pink,cyan,{ currentPage="background"; render() },{ extractAudioBatch() })
         addFeatureRow(parent, Triple("✧","Tingkatkan Foto","Pemrosesan offline"), Triple("☁","Gemini AI","API key & model"),
             purple,blue,{ enhancePhotosBatch() },{ currentPage="settings"; render(); showGeminiSettings() })
-        addFeatureRow(parent, Triple("▣","Pilih File Media","Pilih banyak foto, video, atau audio"), Triple("▤","Folder Sumber","Pindai media dari folder"), blue, cyan,
-            { chooseFiles() }, { chooseSourceFolder() })
+        val sourceAction = neonButton("▤  PILIH FOLDER SUMBER") { chooseSourceFolder() }
+        sourceAction.textSize = 12f
+        parent.addView(sourceAction, LinearLayout.LayoutParams(-1, 42).apply { setMargins(4, 8, 4, 4) })
         selectedFilesView = TextView(this).apply { text = "Belum ada file dipilih"; textSize = 11f; setTextColor(0xFF9FB1CC.toInt()); setPadding(8, 8, 8, 4) }
         parent.addView(selectedFilesView)
         status = TextView(this).apply { text = "Siap memproses media"; textSize = 11f; setTextColor(0xFF9FB1CC.toInt()); setPadding(8,4,8,4) }
