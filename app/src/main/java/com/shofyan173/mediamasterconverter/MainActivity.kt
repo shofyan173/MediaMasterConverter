@@ -1012,6 +1012,70 @@ class MainActivity : Activity() {
         dialog.show()
     }
 
+    private fun startVideoEnhancementBatch() {
+        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        videoQueue = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
+        if (videoQueue.isEmpty()) { toast("Pilih video terlebih dahulu."); return }
+        videoIndex = 0
+        videoSuccess = 0
+        videoFailed = 0
+        enhanceNextVideo()
+    }
+
+    private fun enhanceNextVideo() {
+        if (videoIndex >= videoQueue.size) {
+            val modeLabel = if (videoEnhancementMode == "hybrid") {
+                "Hybrid tahap offline selesai. AI lokal belum diaktifkan pada tahap ini."
+            } else {
+                "Peningkatan offline selesai."
+            }
+            status.text = "$modeLabel Berhasil: $videoSuccess, gagal: $videoFailed. File asli tetap utuh."
+            activeProcessor = null
+            videoEnhancementMode = null
+            return
+        }
+
+        val uri = videoQueue[videoIndex]
+        val index = videoIndex + 1
+        val temp = File(cacheDir, "mmc_enhanced_video_${System.nanoTime()}.mp4")
+        setProgress((videoIndex * 100) / videoQueue.size, "Jernihkan video $index/${videoQueue.size}")
+
+        activeProcessor = VideoProcessor(
+            this,
+            onComplete = { file ->
+                executor.execute {
+                    val base = displayName(uri).substringBeforeLast('.', "video")
+                    val copied = copyToChosenFolder(
+                        file,
+                        "${base}_enhanced_$index.mp4",
+                        "video/mp4"
+                    )
+                    file.delete()
+                    runOnUiThread {
+                        if (copied) videoSuccess++ else videoFailed++
+                        videoIndex++
+                        setProgress(videoIndex * 100 / videoQueue.size, "Jernihkan video $videoIndex/${videoQueue.size}")
+                        enhanceNextVideo()
+                    }
+                }
+            },
+            onProgress = { filePercent ->
+                val overall = ((videoIndex * 100) + filePercent) / videoQueue.size.coerceAtLeast(1)
+                setProgress(overall, "Jernihkan video $index/${videoQueue.size}")
+            },
+            onError = { message ->
+                temp.delete()
+                videoFailed++
+                videoIndex++
+                runOnUiThread {
+                    status.text = "Video $index gagal dijernihkan: $message"
+                    enhanceNextVideo()
+                }
+            }
+        )
+        activeProcessor?.enhanceOfflineToMp4(uri, temp)
+    }
+
     private fun startVideoCompression(reductionPercent: Int) {
         compressionPercent = reductionPercent
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
