@@ -733,6 +733,7 @@ class MainActivity : Activity() {
                 selectedFiles = list.distinct()
                 updateFileList()
                 status.text = "${selectedFiles.size} file dipilih. File sumber hanya dibaca."
+                if (currentPage == "gemini") render()
             }
             pickFolder -> {
                 val folder = data.data ?: return
