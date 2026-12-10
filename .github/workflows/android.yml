@@ -2,7 +2,7 @@ name: Media Master Converter - Android Build
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main, ui-mockup-rebuild ]
     paths-ignore:
       - '**.md'
       - 'docs/**'
