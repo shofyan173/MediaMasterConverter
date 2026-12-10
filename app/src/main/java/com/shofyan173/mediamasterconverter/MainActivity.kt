@@ -50,6 +50,7 @@ class MainActivity : Activity() {
     private lateinit var selectedFilesView: TextView
     private lateinit var progressLabel: TextView
     private lateinit var progressBar: ProgressBar
+    private lateinit var loadingSpinner: ProgressBar
     private val preferences by lazy { getSharedPreferences("media_master_settings", MODE_PRIVATE) }
     private var currentPage = "home"
     private var photoTask = "compress"
@@ -378,6 +379,11 @@ class MainActivity : Activity() {
             progressTintList = android.content.res.ColorStateList.valueOf(0xFF32DDF5.toInt())
         }
         parent.addView(progressBar, LinearLayout.LayoutParams(-1, 10).apply { bottomMargin = 8 })
+        loadingSpinner = ProgressBar(this).apply { isIndeterminate = true; visibility = android.view.View.GONE }
+        parent.addView(loadingSpinner, LinearLayout.LayoutParams(32, 32).apply {
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            bottomMargin = 6
+        })
         val tools = TextView(this).apply {
             text = "Fitur tambahan: Hapus Background • Ekstrak Audio • Gemini AI • Folder Hasil"
             textSize = 10f; setTextColor(0xFF8FA4C2.toInt()); gravity = android.view.Gravity.CENTER
@@ -1127,6 +1133,9 @@ class MainActivity : Activity() {
             val percent = value.coerceIn(0, 100)
             progressBar.setProgress(percent, true)
             progressLabel.text = label + " • " + percent + "%"
+            if (::loadingSpinner.isInitialized) {
+                loadingSpinner.visibility = if (percent in 1..99) android.view.View.VISIBLE else android.view.View.GONE
+            }
         }
     }
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
