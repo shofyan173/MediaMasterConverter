@@ -385,7 +385,6 @@ class MainActivity : Activity() {
         control(photoColumn, "KOMPRES FOTO", 0xFF008C72.toInt(), "Atur persen & estimasi", { showPhotoCompressionSettings() })
         control(videoColumn, "KOMPRES VIDEO", 0xFFB65B0A.toInt(), "Atur persen & estimasi", { showCompressionSettings() })
         control(photoColumn, "CONVERT FOTO", 0xFF7020C6.toInt(), "JPG • PNG • WEBP", { showPhotoFormatSettings() })
-        control(videoColumn, "CONVERT VIDEO", 0xFF7020C6.toInt(), "Pilih format keluaran", { showVideoFormatSettings() })
         control(photoColumn, "PERJELAS FOTO", 0xFFB31268.toInt(), "Atur peningkatan kualitas", { showPhotoEnhancementSettings() })
         control(videoColumn, "PERJELAS VIDEO", 0xFF087C9A.toInt(), "Pilih metode saat menekan PROSES", { videoTask = "enhance"; videoEnhancementMode = null; toast("Jernihkan video ditambahkan. Tekan PROSES untuk memilih metode.") })
         control(photoColumn, "HAPUS BACKGROUND", 0xFFB31268.toInt(), "Gunakan foto yang sudah dipilih", {
