@@ -15,6 +15,7 @@ import android.view.ViewGroup
 import android.webkit.MimeTypeMap
 import android.widget.Button
 import android.widget.EditText
+import android.widget.ImageView
 import android.widget.Spinner
 import android.widget.ArrayAdapter
 import android.widget.ProgressBar
@@ -26,6 +27,8 @@ import android.widget.Toast
 import java.io.File
 import java.io.FileInputStream
 import java.util.concurrent.Executors
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private val pickFiles = 100
@@ -38,7 +41,7 @@ class MainActivity : Activity() {
     private var videoIndex = 0
     private var videoSuccess = 0
     private var videoFailed = 0
-    private var compressVideoQueue = false
+    private var videoNotReduced = 0
     private var compressionPercent = 35
     private var activeProcessor: VideoProcessor? = null
     private var activeAudioProcessor: AudioProcessor? = null
@@ -47,99 +50,596 @@ class MainActivity : Activity() {
     private var audioSuccess = 0
     private var audioFailed = 0
     private lateinit var status: TextView
-    private lateinit var fileList: TextView
+    private lateinit var selectedFilesView: TextView
     private lateinit var progressLabel: TextView
     private lateinit var progressBar: ProgressBar
+    private lateinit var loadingSpinner: ProgressBar
     private val preferences by lazy { getSharedPreferences("media_master_settings", MODE_PRIVATE) }
+    private var currentPage = "home"
+    private var photoTask = "compress"
+    private var videoTask = "compress"
+    private var photoQuality = 75
+    private var videoReduction = 35
+    private var photoOutputMime = "image/jpeg"
+    private var videoEnhancementMode: String? = null
+    private var isProcessing = false
+    private val geminiMessages = mutableListOf<Pair<String, String>>()
+    private var pendingGeminiAction: JSONObject? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.statusBarColor = 0xFF080D1B.toInt()
+        window.navigationBarColor = 0xFF080D1B.toInt()
         render()
     }
 
     private fun render() {
+        window.statusBarColor = 0xFF070B18.toInt()
+        window.navigationBarColor = 0xFF070B18.toInt()
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(24, 28, 24, 24)
-            setBackgroundColor(0xFFF4F6FA.toInt())
+            setPadding(16, 12, 16, 8)
+            setBackgroundColor(0xFF070B18.toInt())
         }
-        val scroll = ScrollView(this)
-        val content = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(0, 0, 0, 20)
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(4, 8, 4, 14)
         }
-        val hero = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(22, 22, 22, 22)
-            background = roundedBackground(0xFF17243A.toInt(), 24)
-            elevation = 5f
-        }
-        hero.addView(TextView(this).apply {
-            text = "✦  MEDIA MASTER"
-            textSize = 12f
-            letterSpacing = 0.16f
+        val brand = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brand.addView(TextView(this).apply {
+            text = "✦ MEDIA MASTER"
+            textSize = 11f
+            letterSpacing = .18f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFF7FE7F2.toInt())
+            setTextColor(0xFF55E9FF.toInt())
         })
-        hero.addView(TextView(this).apply {
-            text = "Converter"
-            textSize = 30f
+        brand.addView(TextView(this).apply {
+            text = when(currentPage) {
+                "home" -> "Converter"
+                "history" -> "Riwayat Proses"
+                "settings" -> "Pengaturan"
+                "about" -> "Tentang Aplikasi"
+                "photo" -> "Kompres Foto"
+                "video" -> "Kompres Video"
+                "background" -> "Hapus Background"
+                "tools" -> "Semua Fitur"
+                else -> "Media Master Converter"
+            }
+            textSize = 22f
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(0xFFFFFFFF.toInt())
-            setPadding(0, 6, 0, 3)
+        })
+        header.addView(brand, LinearLayout.LayoutParams(0, -2, 1f))
+        root.addView(header)
+
+        if (!::selectedFilesView.isInitialized) selectedFilesView = TextView(this)
+        if (!::status.isInitialized) status = TextView(this)
+        if (!::progressLabel.isInitialized) progressLabel = TextView(this)
+        if (!::progressBar.isInitialized) progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal)
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(0, 0, 0, 8)
+        }
+        when(currentPage) {
+            "home" -> buildHomePage(content)
+            "history" -> buildHistoryPage(content)
+            "settings" -> buildSettingsPage(content)
+            "about" -> buildAboutPage(content)
+            "photo" -> buildPhotoPage(content)
+            "video" -> buildVideoPage(content)
+            "background" -> buildBackgroundPage(content)
+            "tools" -> buildToolsPage(content)
+            "gemini" -> buildGeminiChatPage(content)
+            else -> buildHomePage(content)
+        }
+        if (currentPage == "gemini") {
+            root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
+            setContentView(root)
+            return
+        } else {
+            val scroll = ScrollView(this)
+            scroll.addView(content)
+            root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
+        }
+
+        val nav = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER
+            setPadding(4, 5, 4, 5)
+            background = roundedBackground(0xFF10182C.toInt(), 22, 0xFF273A66.toInt())
+        }
+        listOf(Triple("home","⌂","Beranda"), Triple("history","◷","Riwayat"),
+            Triple("settings","⚙","Pengaturan"), Triple("about","ⓘ","Tentang")).forEach { item ->
+            val selected = currentPage == item.first
+            val tab = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                setPadding(2, 3, 2, 3)
+                minimumHeight = 54
+                setOnClickListener { currentPage = item.first; render() }
+            }
+            tab.addView(TextView(this).apply {
+                text = item.second; textSize = 19f
+                gravity = android.view.Gravity.CENTER
+                setTextColor(if(selected) 0xFF43E9FF.toInt() else 0xFF8794B4.toInt())
+            })
+            tab.addView(TextView(this).apply {
+                text = item.third; textSize = 10f
+                gravity = android.view.Gravity.CENTER
+                setTypeface(null, if(selected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
+                setTextColor(if(selected) 0xFF43E9FF.toInt() else 0xFFB4BED3.toInt())
+            })
+            nav.addView(tab, LinearLayout.LayoutParams(0, -2, 1f))
+        }
+        root.addView(nav, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8 })
+        setContentView(root)
+    }
+
+    private fun neonButton(label: String, action: () -> Unit): TextView = TextView(this).apply {
+        text = label; textSize = if (label.length <= 8) 14f else 15f; gravity = android.view.Gravity.CENTER
+        setTextColor(0xFFFFFFFF.toInt())
+        background = roundedBackground(0xFF172440.toInt(), 16, 0xFF3B8BCE.toInt())
+        setOnClickListener { action() }
+    }
+
+    private fun addHero(parent: LinearLayout) {
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(22, 24, 22, 22)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF073A78.toInt(), 0xFF32106C.toInt(), 0xFF15162F.toInt())).apply {
+                cornerRadius = 28f
+                setStroke(2, 0xFF4C7BFF.toInt())
+            }
+            elevation = 8f
+        }
+        hero.addView(TextView(this).apply {
+            text = "◉  M C"; textSize = 32f; gravity = android.view.Gravity.CENTER; includeFontPadding = false
+            setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFF63E9FF.toInt())
         })
         hero.addView(TextView(this).apply {
-            text = "Semua kebutuhan media dalam satu aplikasi"
-            textSize = 13f
-            setTextColor(0xFFD5DFEC.toInt())
+            text = "Media Master"; textSize = 24f; gravity = android.view.Gravity.CENTER; includeFontPadding = false
+            setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
         })
-        content.addView(hero, LinearLayout.LayoutParams(-1, ViewGroup.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8 })
-        addSection(content, "1. SUMBER & TUJUAN")
-        addAction(content, "Pilih file media (bisa banyak)") { chooseFiles() }
-        addAction(content, "Pilih seluruh folder sumber") { chooseSourceFolder() }
-        addAction(content, "Pilih folder penyimpanan hasil") { chooseOutputFolder() }
-        addAction(content, "Kosongkan pilihan file") {
-            selectedFiles = emptyList()
-            updateFileList()
-            status.text = "Pilihan file dikosongkan."
+        hero.addView(TextView(this).apply {
+            text = "Converter"; textSize = 23f; gravity = android.view.Gravity.CENTER; includeFontPadding = false
+            setTypeface(null, android.graphics.Typeface.BOLD_ITALIC); setTextColor(0xFFE24BFF.toInt())
+        })
+        hero.addView(TextView(this).apply {
+            text = "Satu Aplikasi, Semua Solusi Media"; textSize = 13f
+            gravity = android.view.Gravity.CENTER; setTextColor(0xFFD8E8FF.toInt())
+            setPadding(0, 8, 0, 0)
+        })
+        parent.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 16 })
+    }
+
+    private fun featureCard(parent: LinearLayout, icon: String, title: String, subtitle: String,
+                           colors: IntArray, action: () -> Unit) {
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(12, 10, 10, 10)
+            background = GradientDrawable().apply {
+                setColor(colors.first())
+                cornerRadius = 14f
+                setStroke(1, 0x665EDCFF)
+            }
+            setOnClickListener { action() }
+            elevation = 3f
+            isClickable = true
+            isFocusable = true
         }
-
-        fileList = TextView(this).apply {
-            text = "Belum ada file dipilih."
-            textSize = 13f
-            setTextColor(0xFF26364D.toInt())
-            setPadding(14, 14, 14, 14)
-            setBackgroundColor(0xFFFFFFFF.toInt())
+        val iconView = TextView(this).apply {
+            text = icon
+            textSize = 27f
+            gravity = android.view.Gravity.CENTER
+            setTextColor(0xFFFFFFFF.toInt())
         }
-        content.addView(fileList)
-        addSection(content, "2. FOTO & AI")
-        addAction(content, "Konversi foto ke JPG") { processImages("image/jpeg") }
-        addAction(content, "Kompres foto JPG (75%)") { processImages("image/jpeg", 75) }
-        addAction(content, "Konversi foto ke PNG") { processImages("image/png") }
-        addAction(content, "Konversi / kompres foto ke WEBP") { processImages("image/webp", 80) }
-        addAction(content, "AI hapus background semua subjek → PNG transparan") { removeBackgroundBatch() }
-
-        addSection(content, "3. VIDEO & AUDIO")
-        addAction(content, "⇄   Konversi video ke MP4") { startVideoConversion(false) }
-        addAction(content, "▣   Kompres video • atur ukuran & kualitas") { showCompressionSettings() }
-        addAction(content, "Ekstrak audio video ke AAC / M4A") { extractAudioBatch() }
-
-        addSection(content, "4. AI & PENGATURAN")
-        addAction(content, "Pengaturan Gemini API") { showGeminiSettings() }
-        status = TextView(this).apply {
-            text = "Pilih file dan folder hasil. File asli tidak akan ditimpa."
+        card.addView(iconView, LinearLayout.LayoutParams(38, 42))
+        val textColumn = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(9, 0, 0, 0)
+        }
+        textColumn.addView(TextView(this).apply {
+            text = title
             textSize = 13f
-            setTextColor(0xFF34445A.toInt())
+            maxLines = 2
+            includeFontPadding = false
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+        })
+        textColumn.addView(TextView(this).apply {
+            text = subtitle
+            textSize = 10f
+            maxLines = 3
+            includeFontPadding = false
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setLineSpacing(0f, 1.0f)
+            setTextColor(0xFFE4EDFF.toInt())
+            setPadding(0, 3, 0, 0)
+        })
+        card.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
+        parent.addView(card, LinearLayout.LayoutParams(0, 112, 1f).apply {
+            setMargins(4, 5, 4, 7)
+        })
+    }
+
+    private fun addFeatureRow(parent: LinearLayout, a: Triple<String,String,String>, b: Triple<String,String,String>,
+                              ca: IntArray, cb: IntArray, actionA: () -> Unit, actionB: () -> Unit) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        featureCard(row, a.first, a.second, a.third, ca, actionA)
+        featureCard(row, b.first, b.second, b.third, cb, actionB)
+        parent.addView(row)
+    }
+
+    private fun sectionTitle(parent: LinearLayout, title: String, subtitle: String? = null) {
+        parent.addView(TextView(this).apply {
+            text = title.uppercase(); textSize = 11f; letterSpacing = .12f
+            setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFF55DFF8.toInt())
             setPadding(4, 18, 4, 8)
+        })
+        if (subtitle != null) parent.addView(TextView(this).apply {
+            text = subtitle; textSize = 12f; setTextColor(0xFF9EABC8.toInt())
+            setPadding(4, 0, 4, 8)
+        })
+    }
+
+    private fun actionPanel(parent: LinearLayout, title: String, description: String, actionLabel: String, action: () -> Unit) {
+        val panel = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(16, 16, 16, 16)
+            background = roundedBackground(0xFF131F39.toInt(), 20, 0xFF3C4F82.toInt())
         }
-        content.addView(status)
-        progressLabel = TextView(this).apply { text = "Siap • 0%"; textSize = 12f; setTextColor(0xFF52627A.toInt()); setPadding(2, 12, 2, 6) }
-        content.addView(progressLabel)
-        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply { max = 100; progress = 0 }
-        content.addView(progressBar, LinearLayout.LayoutParams(-1, 12).apply { bottomMargin = 18 })
-        scroll.addView(content)
-        root.addView(scroll, LinearLayout.LayoutParams(-1, 0, 1f))
-        setContentView(root)
+        panel.addView(TextView(this).apply { text = title; textSize = 16f; maxLines = 2; includeFontPadding = false; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt()) })
+        panel.addView(TextView(this).apply { text = description; textSize = 11f; maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = false; setTextColor(0xFFB9C8E3.toInt()); setPadding(0, 6, 0, 12) })
+        panel.addView(neonButton(if (actionLabel == "PENGATURAN GEMINI") "SETUP" else if (actionLabel == "PILIH FOLDER HASIL") "PILIH" else actionLabel) { action() }, LinearLayout.LayoutParams(-1, 40))
+        parent.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+    }
+
+    private fun comparisonPanel(parent: LinearLayout, beforeTitle: String, afterTitle: String, beforeIcon: String, afterIcon: String) {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        fun sample(label: String, icon: String, gradient: IntArray): LinearLayout {
+            val box = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL; gravity = android.view.Gravity.CENTER
+                setPadding(8, 18, 8, 18)
+                background = GradientDrawable(GradientDrawable.Orientation.TL_BR, gradient).apply { cornerRadius = 16f }
+            }
+            box.addView(TextView(this).apply { text = icon; textSize = 42f; gravity = android.view.Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt()) })
+            box.addView(TextView(this).apply { text = label; textSize = 10f; maxLines = 2; gravity = android.view.Gravity.CENTER; includeFontPadding = false; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt()) })
+            return box
+        }
+        row.addView(sample(beforeTitle, beforeIcon, intArrayOf(0xFF24517C.toInt(),0xFF17233E.toInt())), LinearLayout.LayoutParams(0, 132, 1f).apply { setMargins(2,2,5,2) })
+        row.addView(sample(afterTitle, afterIcon, intArrayOf(0xFF402080.toInt(),0xFF142A55.toInt())), LinearLayout.LayoutParams(0, 132, 1f).apply { setMargins(5,2,2,2) })
+        parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+        parent.addView(TextView(this).apply {
+            text = "← SEBELUM                 SESUDAH →"; textSize = 9f; includeFontPadding = false
+            gravity = android.view.Gravity.CENTER; setTextColor(0xFF9EB7E7.toInt())
+            setPadding(0, 0, 0, 12)
+        })
+    }
+
+    private fun buildHomePage(parent: LinearLayout) {
+        // Restore the app branding that was unintentionally omitted during the dashboard rebuild.
+        val brandBanner = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(14, 12, 14, 12)
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(0xFF073A78.toInt(), 0xFF32106C.toInt(), 0xFF15162F.toInt())).apply {
+                cornerRadius = 20f
+                setStroke(1, 0x665EDCFF)
+            }
+            elevation = 3f
+        }
+        val logo = ImageView(this).apply {
+            setImageResource(R.mipmap.ic_launcher)
+            scaleType = android.widget.ImageView.ScaleType.FIT_CENTER
+            contentDescription = "Logo Media Master Converter"
+        }
+        brandBanner.addView(logo, LinearLayout.LayoutParams(54, 54).apply { marginEnd = 13 })
+        val brandText = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        brandText.addView(TextView(this).apply {
+            text = "MEDIA MASTER"
+            textSize = 18f; includeFontPadding = false
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+        })
+        brandText.addView(TextView(this).apply {
+            text = "CONVERTER"
+            textSize = 16f; includeFontPadding = false; letterSpacing = .12f
+            setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFF63E9FF.toInt())
+        })
+        brandText.addView(TextView(this).apply {
+            text = "Satu Aplikasi, Semua Solusi Media"
+            textSize = 11f; setTextColor(0xFFD8E8FF.toInt())
+            setPadding(0, 4, 0, 0)
+        })
+        brandBanner.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
+        parent.addView(brandBanner, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+
+        val intro = TextView(this).apply {
+            text = "Pilih media, atur hasil, lalu tekan PROSES."
+            textSize = 12f; setTextColor(0xFF9FB1CC.toInt()); setPadding(4, 0, 4, 12)
+        }
+        parent.addView(intro)
+        val columns = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        val photoColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        val videoColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        fun control(parentColumn: LinearLayout, label: String, color: Int, subtitle: String, action: () -> Unit) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = android.view.Gravity.CENTER
+                setPadding(7, 11, 7, 11)
+                val selected = when (label) {
+                    "KOMPRES FOTO" -> photoTask == "compress"
+                    "CONVERT FOTO" -> photoTask == "convert"
+                    "PERJELAS FOTO" -> photoTask == "enhance"
+                    "HAPUS BACKGROUND" -> photoTask == "background"
+                    "KOMPRES VIDEO" -> videoTask == "compress"
+                    "PERJELAS VIDEO" -> videoTask == "enhance"
+                    "STABILKAN VIDEO" -> videoTask == "stabilize"
+                    "EKSTRAK AUDIO" -> videoTask == "audio"
+                    else -> false
+                }
+                background = roundedBackground(if (selected) 0xFF075B50.toInt() else color, 14, if (selected) 0xFF42F5B3.toInt() else 0x665EDCFF)
+                minimumHeight = 76
+                isClickable = true; isFocusable = true
+                setOnClickListener { action() }
+            }
+            card.addView(TextView(this).apply {
+                val selected = when (label) {
+                    "KOMPRES FOTO" -> photoTask == "compress"
+                    "CONVERT FOTO" -> photoTask == "convert"
+                    "PERJELAS FOTO" -> photoTask == "enhance"
+                    "HAPUS BACKGROUND" -> photoTask == "background"
+                    "KOMPRES VIDEO" -> videoTask == "compress"
+                    "PERJELAS VIDEO" -> videoTask == "enhance"
+                    "STABILKAN VIDEO" -> videoTask == "stabilize"
+                    "EKSTRAK AUDIO" -> videoTask == "audio"
+                    else -> false
+                }
+                text = if (selected) "✓  $label" else label
+                textSize = 14f; maxLines = 2; gravity = android.view.Gravity.CENTER
+                includeFontPadding = false; setTypeface(null, android.graphics.Typeface.BOLD)
+                setTextColor(0xFFFFFFFF.toInt())
+            })
+            card.addView(TextView(this).apply {
+                text = subtitle; textSize = 10f; maxLines = 2; gravity = android.view.Gravity.CENTER
+                includeFontPadding = false; setTextColor(0xFFE4EDFF.toInt()); setPadding(0, 4, 0, 0)
+            })
+            parentColumn.addView(card, LinearLayout.LayoutParams(-1, 78).apply { bottomMargin = 9 })
+        }
+        control(photoColumn, "PILIH FOTO", 0xFF0755A9.toInt(), "Tambah foto", { chooseFiles("image/*") })
+        control(videoColumn, "PILIH VIDEO", 0xFF0755A9.toInt(), "Tambah video", { chooseFiles("video/*") })
+        control(photoColumn, "KOMPRES FOTO", 0xFF008C72.toInt(), "Atur persen & estimasi", { showPhotoCompressionSettings() })
+        control(videoColumn, "KOMPRES VIDEO", 0xFFB65B0A.toInt(), "Atur persen & estimasi", { showCompressionSettings() })
+        control(photoColumn, "CONVERT FOTO", 0xFF7020C6.toInt(), "JPG • PNG • WEBP", { showPhotoFormatSettings() })
+        control(photoColumn, "PERJELAS FOTO", 0xFFB31268.toInt(), "Atur peningkatan kualitas", { showPhotoEnhancementSettings() })
+        control(videoColumn, "PERJELAS VIDEO", 0xFF087C9A.toInt(), "Pilih metode saat menekan PROSES", { videoTask = "enhance"; videoEnhancementMode = null; render(); toast("Jernihkan video ditambahkan. Tekan PROSES untuk memilih metode.") })
+        control(videoColumn, "STABILKAN VIDEO", 0xFF145C9A.toInt(), "Kurangi guncangan kamera", { videoTask = "stabilize"; render(); toast("Stabilisasi video dipilih. Tekan PROSES untuk menjalankan.") })
+        control(photoColumn, "HAPUS BACKGROUND", 0xFFB31268.toInt(), "Gunakan foto yang sudah dipilih", {
+            photoTask = "background"
+            render()
+            toast("Tugas hapus background dipilih. Tekan PROSES untuk menjalankan.")
+        })
+        control(videoColumn, "EKSTRAK AUDIO", 0xFF087C9A.toInt(), "Gunakan video yang sudah dipilih", {
+            videoTask = "audio"
+            render()
+            toast("Tugas ekstrak audio dipilih. Tekan PROSES untuk menjalankan.")
+        })
+        columns.addView(photoColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 5 })
+        columns.addView(videoColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 5 })
+        parent.addView(columns)
+
+        val fileHeader = TextView(this).apply {
+            text = "DAFTAR FILE TERPILIH"; textSize = 12f; letterSpacing = .08f
+            setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFF55DFF8.toInt())
+            setPadding(4, 10, 4, 7)
+        }
+        parent.addView(fileHeader)
+        selectedFilesView = TextView(this).apply {
+            text = "Belum ada file dipilih"; textSize = 12f; setTextColor(0xFFE4EDFF.toInt())
+            setPadding(12, 12, 12, 12); background = roundedBackground(0xFF131F39.toInt(), 14, 0xFF304A78.toInt())
+        }
+        parent.addView(selectedFilesView, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
+        val process = neonButton("▶  PROSES") { startConfiguredProcessing() }
+        process.textSize = 16f
+        parent.addView(process, LinearLayout.LayoutParams(-1, 50).apply { topMargin = 8; bottomMargin = 10 })
+        status = TextView(this).apply {
+            text = "Siap memproses media"; textSize = 12f; setTextColor(0xFFB9C8E3.toInt())
+            setPadding(4, 5, 4, 2)
+        }
+        parent.addView(status)
+        progressLabel = TextView(this).apply {
+            text = "Menunggu proses • 0%"; textSize = 11f; setTextColor(0xFF9FB1CC.toInt())
+            setPadding(4, 4, 4, 5)
+        }
+        parent.addView(progressLabel)
+        progressBar = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
+            max = 100; progress = 0
+            progressTintList = android.content.res.ColorStateList.valueOf(0xFF32DDF5.toInt())
+        }
+        parent.addView(progressBar, LinearLayout.LayoutParams(-1, 10).apply { bottomMargin = 8 })
+        loadingSpinner = ProgressBar(this).apply { isIndeterminate = true; visibility = android.view.View.GONE }
+        parent.addView(loadingSpinner, LinearLayout.LayoutParams(32, 32).apply {
+            gravity = android.view.Gravity.CENTER_HORIZONTAL
+            bottomMargin = 6
+        })
+        updateFileList()
+    }
+
+    private fun showPhotoFormatSettings() {
+        val formats = arrayOf("JPG", "PNG", "WEBP")
+        val current = when (photoOutputMime) { "image/png" -> 1; "image/webp" -> 2; else -> 0 }
+        AlertDialog.Builder(this).setTitle("Format konversi foto")
+            .setSingleChoiceItems(formats, current) { dialog, which ->
+                photoOutputMime = when (which) { 1 -> "image/png"; 2 -> "image/webp"; else -> "image/jpeg" }
+                photoTask = "convert"
+                render()
+                toast("Format foto dipilih: ${formats[which]}")
+                dialog.dismiss()
+            }.setNegativeButton("Batal", null).show()
+    }
+
+    private fun showPhotoEnhancementSettings() {
+        val seek = SeekBar(this).apply { max = 90; progress = 55 }
+        val value = TextView(this).apply { text = "Peningkatan 55%"; setTextColor(0xFF17243A.toInt()); textSize = 16f }
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 12, 24, 4) }
+        panel.addView(value); panel.addView(seek)
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                value.text = "Peningkatan ${(progress + 10)}%"
+            }
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+        AlertDialog.Builder(this).setTitle("Perjelas foto").setMessage("Atur tingkat peningkatan kualitas. Estimasi ukuran keluaran sekitar 1–3 MB per foto; hasil bergantung resolusi dan isi gambar.")
+            .setView(panel).setNegativeButton("Batal", null)
+            .setPositiveButton("Simpan pengaturan") { _, _ -> photoQuality = seek.progress + 10; photoTask = "enhance"; render() }
+            .show()
+    }
+
+    private fun showVideoEnhancementModeDialog(onSelected: (String) -> Unit) {
+        val options = arrayOf(
+            "Offline saja — filter ringan, tanpa AI",
+            "AI saja — belum diaktifkan pada tahap ini",
+            "Keduanya (Hybrid) — offline dahulu, AI menyusul"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Pilih metode jernihkan video")
+            .setSingleChoiceItems(options, 0) { dialog, which ->
+                when (which) {
+                    0 -> { dialog.dismiss(); onSelected("offline") }
+                    1 -> {
+                        dialog.dismiss()
+                        AlertDialog.Builder(this)
+                            .setTitle("AI lokal belum tersedia")
+                            .setMessage("Tahap ini memprioritaskan pemrosesan offline yang ringan dan aman. AI lokal belum diaktifkan agar aplikasi tidak memaksakan proses yang berisiko mengubah detail video atau membebani HP.")
+                            .setPositiveButton("Mengerti", null).show()
+                    }
+                    2 -> { dialog.dismiss(); onSelected("hybrid") }
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
+    }
+
+    private fun startConfiguredProcessing() {
+        if (isProcessing) { toast("Proses sedang berjalan."); return }
+        if (selectedFiles.isEmpty()) { toast("Pilih foto atau video terlebih dahulu."); return }
+        if (outputFolder == null) {
+            AlertDialog.Builder(this).setTitle("Folder hasil belum dipilih")
+                .setMessage("Pilih folder tujuan agar file hasil dapat disimpan.")
+                .setPositiveButton("Pilih folder") { _, _ -> chooseOutputFolder() }
+                .setNegativeButton("Batal", null).show()
+            return
+        }
+        val photos = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
+        val videos = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
+        if (photos.isEmpty() && videos.isEmpty()) { toast("Pilihan tidak berisi foto atau video."); return }
+        if (videos.isNotEmpty() && videoTask == "enhance" && videoEnhancementMode == null) {
+            showVideoEnhancementModeDialog { selectedMode ->
+                videoEnhancementMode = selectedMode
+                startConfiguredProcessing()
+            }
+            return
+        }
+        if (photos.isNotEmpty()) {
+            when (photoTask) {
+                "convert" -> processImages(photoOutputMime, 92, "_converted")
+                "compress" -> processImages("image/jpeg", photoQuality, "_compressed")
+                "enhance" -> enhancePhotosBatch()
+                "background" -> removeBackgroundBatch()
+            }
+        }
+        if (videos.isNotEmpty()) {
+            when (videoTask) {
+                "compress" -> startVideoCompression(videoReduction)
+                "enhance" -> {
+                    if (videoEnhancementMode == "offline" || videoEnhancementMode == "hybrid") startVideoEnhancementBatch()
+                }
+                "audio" -> extractAudioBatch()
+                "stabilize" -> startVideoStabilizationBatch()
+            }
+        }
+        if (photos.isEmpty() && videos.isEmpty()) toast("Tidak ada media yang sesuai.")
+    }
+
+    private fun buildPhotoPage(parent: LinearLayout) {
+        sectionTitle(parent, "Kompres Foto", "Atur kualitas dan lihat estimasi sebelum memproses.")
+        comparisonPanel(parent, "ASLI", "KOMPRES", "▧", "▧")
+        actionPanel(parent, "Perbandingan ukuran", "Ukuran awal dan estimasi ukuran hasil akan dihitung dari foto yang dipilih.", "PILIH FOTO") { chooseFiles() }
+        actionPanel(parent, "Kualitas kompresi", "Geser pengaturan kualitas untuk menyeimbangkan ukuran file dan ketajaman foto.", "ATUR & KOMPRES SEKARANG") { showPhotoCompressionSettings() }
+        addAction(parent, "Konversi foto JPG") { processImages("image/jpeg") }
+        addAction(parent, "Konversi foto PNG") { processImages("image/png") }
+        addAction(parent, "Konversi foto WEBP") { processImages("image/webp",80) }
+    }
+
+    private fun buildVideoPage(parent: LinearLayout) {
+        sectionTitle(parent, "Kompres Video", "Pratinjau perbandingan dan estimasi ukuran hasil.")
+        comparisonPanel(parent, "VIDEO ASLI", "HASIL KOMPRES", "▶", "▶")
+        actionPanel(parent, "Pilih video", "Pilih satu atau beberapa video. File asli tidak akan ditimpa.", "PILIH VIDEO") { chooseFiles() }
+        actionPanel(parent, "Target kompresi", "Atur persentase pengurangan, bitrate, dan estimasi ukuran sebelum proses.", "ATUR KOMPRESI") { showCompressionSettings() }
+        addAction(parent, "Ekstrak audio video ke M4A") { extractAudioBatch() }
+    }
+
+    private fun buildBackgroundPage(parent: LinearLayout) {
+        sectionTitle(parent, "Hapus Background", "AI memisahkan subjek dari latar belakang.")
+        comparisonPanel(parent, "SEBELUM", "SESUDAH", "🖼", "✂")
+        actionPanel(parent, "Teknologi AI", "Berbasis Google ML Kit. Mendukung manusia, hewan, dan berbagai objek. Hasil PNG transparan.", "PILIH FOTO") { chooseFiles() }
+        actionPanel(parent, "Pilih tugas", "Gunakan foto yang sudah dipilih di dashboard. Tekan PROSES untuk menjalankan penghapus background.", "PILIH TUGAS") {
+            photoTask = "background"
+            currentPage = "home"
+            render()
+            toast("Tugas hapus background dipilih. Tekan PROSES untuk menjalankan.")
+        }
+    }
+
+    private fun buildHistoryPage(parent: LinearLayout) {
+        val results = preferences.getStringSet("processed_results", emptySet())?.toList()?.sortedDescending().orEmpty()
+        if (results.isEmpty()) {
+            parent.addView(TextView(this).apply { text = "Belum ada hasil"; textSize = 14f; setTextColor(0xFF9FB1CC.toInt()); setPadding(8, 18, 8, 8) })
+            return
+        }
+        results.forEach { name ->
+            val item = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL; setPadding(14, 14, 14, 14); background = roundedBackground(0xFF131F39.toInt(), 16, 0xFF304A78.toInt()) }
+            item.addView(TextView(this).apply { text = "▣"; textSize = 20f; setTextColor(0xFF4CE6F5.toInt()) })
+            item.addView(TextView(this).apply { text = name; textSize = 13f; setTextColor(0xFFEAF2FF.toInt()); setPadding(12, 0, 0, 0) }, LinearLayout.LayoutParams(0, -2, 1f))
+            parent.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
+        }
+    }
+    private fun buildToolsPage(parent: LinearLayout) {
+        sectionTitle(parent, "Fitur tambahan", "Fitur ini tetap tersedia dan terpisah dari alur utama.")
+        actionPanel(parent, "Hapus Background", "Gunakan foto yang sudah dipilih di dashboard. Pemrosesan dimulai setelah tombol PROSES ditekan.", "PILIH TUGAS") {
+            photoTask = "background"
+            currentPage = "home"
+            render()
+            toast("Tugas hapus background dipilih. Tekan PROSES untuk menjalankan.")
+        }
+        actionPanel(parent, "Ekstrak Audio", "Gunakan video yang sudah dipilih di dashboard. Pemrosesan dimulai setelah tombol PROSES ditekan.", "PILIH TUGAS") {
+            videoTask = "audio"
+            currentPage = "home"
+            render()
+            toast("Tugas ekstrak audio dipilih. Tekan PROSES untuk menjalankan.")
+        }
+        actionPanel(parent, "Gemini AI", "Atur API key milik sendiri dan pilihan model Gemini.", "PENGATURAN GEMINI") { showGeminiSettings() }
+        actionPanel(parent, "Folder hasil", "Tentukan lokasi penyimpanan seluruh hasil pemrosesan.", "PILIH FOLDER HASIL") { chooseOutputFolder() }
+        actionPanel(parent, "Folder sumber", "Tambahkan media dari folder yang dipilih ke daftar file.", "PILIH FOLDER SUMBER") { chooseSourceFolder() }
+    }
+
+    private fun buildSettingsPage(parent: LinearLayout) {
+        actionPanel(parent, "Gemini AI", "API key dan pilihan model", "PENGATURAN GEMINI") { showGeminiSettings() }
+        actionPanel(parent, "Folder hasil", "Lokasi penyimpanan media yang selesai diproses", "PILIH FOLDER HASIL") { chooseOutputFolder() }
+    }
+
+    private fun buildAboutPage(parent: LinearLayout) {
+        addHero(parent)
+        sectionTitle(parent, "Tentang Media Master Converter")
+        actionPanel(parent, "Satu aplikasi, semua solusi media", "Konversi foto dan video, kompresi, peningkatan foto, penghapus background AI, serta ekstraksi audio. Pemrosesan dilakukan di perangkat untuk fitur offline yang didukung.", "MULAI GUNAKAN") { currentPage="home"; render() }
+        parent.addView(TextView(this).apply { text="Versi aplikasi • Media Master Converter\nFile asli tidak ditimpa. Hasil disimpan di folder pilihan Anda."; textSize=12f; setTextColor(0xFFAFC1DF.toInt()); setPadding(6,12,6,12) })
     }
 
     private fun roundedBackground(color: Int, radiusDp: Int, strokeColor: Int? = null): GradientDrawable =
@@ -156,8 +656,8 @@ class MainActivity : Activity() {
             textSize = 14f
             gravity = android.view.Gravity.CENTER_VERTICAL
             setPadding(18, 15, 18, 15)
-            setTextColor(0xFF21334A.toInt())
-            background = roundedBackground(0xFFFFFFFF.toInt(), 16, 0xFFE2E9F2.toInt())
+            setTextColor(0xFFEAFBFF.toInt())
+            background = roundedBackground(0xFF14243A.toInt(), 16, 0xFF2C5470.toInt())
             elevation = 2f
             stateListAnimator = null
             setOnClickListener { action() }
@@ -172,15 +672,15 @@ class MainActivity : Activity() {
             textSize = 11f
             letterSpacing = 0.10f
             setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFF65758B.toInt())
+            setTextColor(0xFF47D9E8.toInt())
             setPadding(5, 22, 5, 10)
         })
     }
 
-    private fun chooseFiles() {
+    private fun chooseFiles(mimeFilter: String = "*/*") {
         val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
             addCategory(Intent.CATEGORY_OPENABLE)
-            type = "*/*"
+            type = mimeFilter
             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION)
             putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
         }
@@ -208,6 +708,7 @@ class MainActivity : Activity() {
                 selectedFiles = list.distinct()
                 updateFileList()
                 status.text = "${selectedFiles.size} file dipilih. File sumber hanya dibaca."
+                if (currentPage == "gemini") render()
             }
             pickFolder -> {
                 val folder = data.data ?: return
@@ -281,6 +782,9 @@ class MainActivity : Activity() {
                 contentResolver.openOutputStream(target, "w")?.use { output -> input.copyTo(output) }
                     ?: throw IllegalStateException("Folder tujuan tidak dapat ditulis.")
             }
+            val entries = preferences.getStringSet("processed_results", emptySet())?.toMutableSet() ?: mutableSetOf()
+            entries.add(outputName + " • " + java.text.SimpleDateFormat("dd/MM HH:mm", java.util.Locale.getDefault()).format(java.util.Date()))
+            preferences.edit().putStringSet("processed_results", entries).apply()
             true
         } catch (_: Exception) {
             try { DocumentsContract.deleteDocument(contentResolver, target) } catch (_: Exception) { }
@@ -302,7 +806,79 @@ class MainActivity : Activity() {
         return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension) ?: ""
     }
 
-    private fun processImages(mime: String, quality: Int = 92) {
+    private fun showPhotoCompressionSettings() {
+        if (selectedFiles.isEmpty()) { toast("Pilih foto terlebih dahulu."); return }
+        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        val photos = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
+        if (photos.isEmpty()) { toast("Tidak ada foto pada pilihan."); return }
+        val sizes = photos.map { uri ->
+            contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
+                if (it.moveToFirst()) it.getLong(0).coerceAtLeast(0L) else 0L
+            } ?: 0L
+        }
+        val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 4) }
+        val title = TextView(this).apply { textSize = 20f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFF176B82.toInt()) }
+        val summary = TextView(this).apply { textSize = 13f; setTextColor(0xFFD6E3F5.toInt()); setPadding(0, 8, 0, 8) }
+        val seek = SeekBar(this).apply { max = 85; progress = 65 }
+        panel.addView(TextView(this).apply { text = "Kualitas JPEG: kualitas tinggi menghasilkan file lebih besar. Foto asli tidak ditimpa."; textSize = 13f; setTextColor(0xFF9FB1CC.toInt()) })
+        panel.addView(title); panel.addView(seek); panel.addView(summary)
+        fun refresh() {
+            val quality = (seek.progress + 10).coerceIn(10, 95)
+            val original = sizes.sum()
+            // Heuristic only: actual size depends on image content and encoder.
+            val ratio = (0.12 + quality / 100.0 * 0.78)
+            val estimated = (original * ratio).toLong()
+            title.text = "Kualitas $quality%"
+            summary.text = "Jumlah foto: ${photos.size}\nUkuran awal: ${formatBytes(original)}\nPerkiraan hasil: ${formatBytes(estimated)}\nEstimasi, bukan jaminan ukuran akhir."
+        }
+        seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) = refresh()
+            override fun onStartTrackingTouch(bar: SeekBar?) {}
+            override fun onStopTrackingTouch(bar: SeekBar?) {}
+        })
+        refresh()
+        AlertDialog.Builder(this).setTitle("Kompres foto").setView(panel)
+            .setNegativeButton("Batal", null)
+            .setPositiveButton("Simpan pengaturan") { _, _ ->
+                photoQuality = seek.progress + 10
+                photoTask = "compress"
+                render()
+                toast("Pengaturan kompres foto disimpan. Tekan PROSES untuk menjalankan.")
+            }.show()
+    }
+
+    private fun enhancePhotosBatch() {
+        if (selectedFiles.isEmpty()) { toast("Pilih foto terlebih dahulu."); return }
+        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        val photos = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
+        if (photos.isEmpty()) { toast("Tidak ada foto pada pilihan."); return }
+        setProgress(0, "Meningkatkan kualitas ${photos.size} foto")
+        executor.execute {
+            var success = 0
+            var failed = 0
+            photos.forEachIndexed { index, uri ->
+                var original: Bitmap? = null
+                var enhanced: Bitmap? = null
+                val temp = File(cacheDir, "mmc_enhanced_${System.nanoTime()}.jpg")
+                try {
+                    val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+                    contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
+                    val options = BitmapFactory.Options().apply { inSampleSize = calculateSample(bounds.outWidth, bounds.outHeight); inPreferredConfig = Bitmap.Config.ARGB_8888 }
+                    original = contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, options) }
+                        ?: throw IllegalArgumentException("Gambar tidak dapat dibaca.")
+                    enhanced = ImageEnhancer.enhance(original!!, 55)
+                    temp.outputStream().use { if (!enhanced!!.compress(Bitmap.CompressFormat.JPEG, 94, it)) error("Gagal menyimpan foto.") }
+                    val base = displayName(uri).substringBeforeLast('.', "photo")
+                    if (copyToChosenFolder(temp, "${base}_enhanced_${index + 1}.jpg", "image/jpeg")) success++ else failed++
+                } catch (_: Exception) { failed++ }
+                finally { original?.recycle(); enhanced?.recycle(); temp.delete() }
+                setProgress((index + 1) * 100 / photos.size, "Peningkatan foto ${index + 1}/${photos.size}")
+            }
+            runOnUiThread { status.text = "Peningkatan foto selesai: $success berhasil, $failed gagal. Pemrosesan offline; file asli tetap utuh." }
+        }
+    }
+
+    private fun processImages(mime: String, quality: Int = 92, outputSuffix: String = "_converted") {
         if (selectedFiles.isEmpty()) { toast("Pilih file terlebih dahulu."); return }
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
         val images = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
@@ -334,7 +910,7 @@ class MainActivity : Activity() {
                     val encoded = temp.outputStream().use { image.compress(format, quality, it) }
                     if (!encoded) throw IllegalStateException("Gagal mengodekan foto.")
                     val base = displayName(uri).substringBeforeLast('.', "photo")
-                    if (copyToChosenFolder(temp, "${base}_converted_${index + 1}$extension", mime)) success++ else skipped++
+                    if (copyToChosenFolder(temp, "${base}${outputSuffix}_${index + 1}$extension", mime)) success++ else skipped++
                     temp.delete()
                 } catch (_: Exception) { skipped++ }
                 finally { bitmap?.recycle() }
@@ -358,18 +934,7 @@ class MainActivity : Activity() {
         return sample
     }
 
-    private fun startVideoConversion(compress: Boolean) {
-        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
-        videoQueue = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
-        if (videoQueue.isEmpty()) { toast("Pilih satu atau beberapa video terlebih dahulu."); return }
-        compressVideoQueue = compress
-        videoIndex = 0
-        videoSuccess = 0
-        videoFailed = 0
-        convertNextVideo()
-    }
-
-    private data class VideoInfo(val durationMs: Long, val bitrate: Int, val sizeBytes: Long)
+    private data class VideoInfo(val durationMs: Long, val bitrate: Int, val sizeBytes: Long, val height: Int)
 
     private fun readVideoInfo(uri: Uri): VideoInfo {
         val retriever = MediaMetadataRetriever()
@@ -377,10 +942,11 @@ class MainActivity : Activity() {
             retriever.setDataSource(this, uri)
             val duration = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             val bitrate = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_BITRATE)?.toIntOrNull() ?: 0
+            val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 0
             val size = contentResolver.query(uri, arrayOf(OpenableColumns.SIZE), null, null, null)?.use {
                 if (it.moveToFirst()) it.getLong(0).coerceAtLeast(0L) else 0L
             } ?: 0L
-            return VideoInfo(duration, bitrate, size)
+            return VideoInfo(duration, bitrate, size, height)
         } finally { retriever.release() }
     }
 
@@ -408,7 +974,7 @@ class MainActivity : Activity() {
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
         val videos = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
         if (videos.isEmpty()) { toast("Pilih satu atau beberapa video terlebih dahulu."); return }
-        val infos = videos.map { uri -> runCatching { readVideoInfo(uri) }.getOrDefault(VideoInfo(0L, 0, 0L)) }
+        val infos = videos.map { uri -> runCatching { readVideoInfo(uri) }.getOrDefault(VideoInfo(0L, 0, 0L, 0)) }
         val panel = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(24, 8, 24, 4) }
         val percentLabel = TextView(this).apply {
             textSize = 21f
@@ -416,20 +982,20 @@ class MainActivity : Activity() {
             setTextColor(0xFF176B82.toInt())
             setPadding(0, 12, 0, 8)
         }
-        val summary = TextView(this).apply { textSize = 13f; setTextColor(0xFF34445A.toInt()) }
-        val estimate = TextView(this).apply { textSize = 13f; setTextColor(0xFF52627A.toInt()); setPadding(0, 8, 0, 8) }
+        val summary = TextView(this).apply { textSize = 13f; setTextColor(0xFFD6E3F5.toInt()) }
+        val estimate = TextView(this).apply { textSize = 13f; setTextColor(0xFF9FB1CC.toInt()); setPadding(0, 8, 0, 8) }
         val seek = SeekBar(this).apply { max = 75; progress = compressionPercent - 10 }
         panel.addView(TextView(this).apply {
             text = "Geser untuk menentukan target pengurangan ukuran. Video asli tetap aman dan tidak ditimpa."
             textSize = 13f
-            setTextColor(0xFF52627A.toInt())
+            setTextColor(0xFF9FB1CC.toInt())
         })
         panel.addView(percentLabel)
         panel.addView(seek)
         panel.addView(TextView(this).apply {
             text = "10% • Kualitas lebih tinggi                         85% • Ukuran lebih kecil"
             textSize = 10f
-            setTextColor(0xFF718096.toInt())
+            setTextColor(0xFF8FA4C2.toInt())
         })
         panel.addView(summary)
         panel.addView(estimate)
@@ -449,14 +1015,135 @@ class MainActivity : Activity() {
         })
         refreshEstimate()
         val dialog = AlertDialog.Builder(this).setTitle("Kompres video").setView(panel)
-            .setNegativeButton("Batal", null).setPositiveButton("Mulai kompres", null).create()
+            .setNegativeButton("Batal", null).setPositiveButton("Simpan pengaturan", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                videoReduction = compressionPercent
+                videoTask = "compress"
                 dialog.dismiss()
-                startVideoCompression(compressionPercent)
+                render()
+                toast("Pengaturan kompres video disimpan. Tekan PROSES untuk menjalankan.")
             }
         }
         dialog.show()
+    }
+
+    private fun startVideoEnhancementBatch() {
+        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        videoQueue = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
+        if (videoQueue.isEmpty()) { toast("Pilih video terlebih dahulu."); return }
+        videoIndex = 0
+        videoSuccess = 0
+        videoFailed = 0
+        enhanceNextVideo()
+    }
+
+    private fun enhanceNextVideo() {
+        if (videoIndex >= videoQueue.size) {
+            val modeLabel = if (videoEnhancementMode == "hybrid") {
+                "Hybrid tahap offline selesai. AI lokal belum diaktifkan pada tahap ini."
+            } else {
+                "Peningkatan offline selesai."
+            }
+            status.text = "$modeLabel Berhasil: $videoSuccess, gagal: $videoFailed. File asli tetap utuh."
+            activeProcessor = null
+            videoEnhancementMode = null
+            return
+        }
+
+        val uri = videoQueue[videoIndex]
+        val index = videoIndex + 1
+        val temp = File(cacheDir, "mmc_enhanced_video_${System.nanoTime()}.mp4")
+        setProgress((videoIndex * 100) / videoQueue.size, "Jernihkan video $index/${videoQueue.size}")
+
+        activeProcessor = VideoProcessor(
+            this,
+            onComplete = { file ->
+                executor.execute {
+                    val base = displayName(uri).substringBeforeLast('.', "video")
+                    val copied = copyToChosenFolder(
+                        file,
+                        "${base}_enhanced_$index.mp4",
+                        "video/mp4"
+                    )
+                    file.delete()
+                    runOnUiThread {
+                        if (copied) videoSuccess++ else videoFailed++
+                        videoIndex++
+                        setProgress(videoIndex * 100 / videoQueue.size, "Jernihkan video $videoIndex/${videoQueue.size}")
+                        enhanceNextVideo()
+                    }
+                }
+            },
+            onProgress = { filePercent ->
+                val overall = ((videoIndex * 100) + filePercent) / videoQueue.size.coerceAtLeast(1)
+                setProgress(overall, "Jernihkan video $index/${videoQueue.size}")
+            },
+            onError = { message ->
+                temp.delete()
+                videoFailed++
+                videoIndex++
+                runOnUiThread {
+                    status.text = "Video $index gagal dijernihkan: $message"
+                    enhanceNextVideo()
+                }
+            }
+        )
+        activeProcessor?.enhanceOfflineToMp4(uri, temp)
+    }
+
+
+    private fun startVideoStabilizationBatch() {
+        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        videoQueue = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
+        if (videoQueue.isEmpty()) { toast("Pilih video terlebih dahulu."); return }
+        videoIndex = 0
+        videoSuccess = 0
+        videoFailed = 0
+        stabilizeNextVideo()
+    }
+
+    private fun stabilizeNextVideo() {
+        if (videoIndex >= videoQueue.size) {
+            status.text = "Stabilisasi selesai: " + videoSuccess + " berhasil, " + videoFailed + " gagal. File asli tetap aman."
+            activeProcessor = null
+            setProgress(100, "Stabilisasi video selesai")
+            return
+        }
+        val uri = videoQueue[videoIndex]
+        val index = videoIndex + 1
+        val temp = File(cacheDir, "mmc_stabilized_video_" + System.nanoTime() + ".mp4")
+        setProgress((videoIndex * 100) / videoQueue.size, "Analisis & stabilisasi video " + index + "/" + videoQueue.size)
+        activeProcessor = VideoProcessor(
+            this,
+            onComplete = { file ->
+                executor.execute {
+                    val base = displayName(uri).substringBeforeLast('.', "video")
+                    val copied = file.isFile && file.length() > 0L &&
+                        copyToChosenFolder(file, base + "_stabilized_" + index + ".mp4", "video/mp4")
+                    file.delete()
+                    runOnUiThread {
+                        if (copied) videoSuccess++ else videoFailed++
+                        videoIndex++
+                        stabilizeNextVideo()
+                    }
+                }
+            },
+            onProgress = { percent ->
+                val overall = ((videoIndex * 100) + percent) / videoQueue.size.coerceAtLeast(1)
+                setProgress(overall, "Stabilisasi video " + index + "/" + videoQueue.size)
+            },
+            onError = { message ->
+                temp.delete()
+                videoFailed++
+                videoIndex++
+                runOnUiThread {
+                    status.text = "Stabilisasi video " + index + " gagal: " + message
+                    stabilizeNextVideo()
+                }
+            }
+        )
+        activeProcessor?.stabilizeToMp4(uri, temp)
     }
 
     private fun startVideoCompression(reductionPercent: Int) {
@@ -464,58 +1151,76 @@ class MainActivity : Activity() {
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
         videoQueue = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
         if (videoQueue.isEmpty()) { toast("Pilih video terlebih dahulu."); return }
-        compressVideoQueue = true
         videoIndex = 0
         videoSuccess = 0
         videoFailed = 0
+        videoNotReduced = 0
         convertNextVideo()
     }
 
     private fun convertNextVideo() {
         if (videoIndex >= videoQueue.size) {
-            status.text = if (compressVideoQueue) "Kompresi selesai: $videoSuccess berhasil, $videoFailed gagal. Hasil yang lebih besar dari file asli otomatis ditolak." else "Konversi video selesai: $videoSuccess berhasil, $videoFailed gagal."
+            status.text = if (videoNotReduced > 0) {
+                "Kompresi selesai: $videoSuccess berhasil, $videoFailed gagal. $videoNotReduced file berhasil dibuat tetapi ukurannya tidak lebih kecil. File asli tetap aman."
+            } else {
+                "Kompresi selesai: $videoSuccess berhasil, $videoFailed gagal. File asli tetap aman."
+            }
             activeProcessor = null
+            setProgress(100, "Proses video selesai")
             return
         }
+
         val uri = videoQueue[videoIndex]
         val index = videoIndex + 1
-        setProgress((videoIndex * 100) / videoQueue.size, (if (compressVideoQueue) "Kompres video " else "Konversi video ") + index + "/" + videoQueue.size)
         val temp = File(cacheDir, "mmc_video_${System.nanoTime()}.mp4")
+        setProgress((videoIndex * 100) / videoQueue.size, "Kompres video $index/${videoQueue.size}")
+
         activeProcessor = VideoProcessor(
             this,
             onComplete = { file ->
                 executor.execute {
                     val base = displayName(uri).substringBeforeLast('.', "video")
-                    val suffix = if (compressVideoQueue) "_compressed_$index.mp4" else "_converted_$index.mp4"
-                    val originalSize = if (compressVideoQueue) runCatching { readVideoInfo(uri).sizeBytes }.getOrDefault(0L) else 0L
-                    val outputIsLarger = compressVideoQueue && originalSize > 0L && file.length() >= originalSize
-                    val copied = if (outputIsLarger) false else copyToChosenFolder(file, "$base$suffix", "video/mp4")
+                    val originalSize = runCatching { readVideoInfo(uri).sizeBytes }.getOrDefault(0L)
+                    val outputIsLarger = originalSize > 0L && file.length() >= originalSize
+                    val validOutput = file.isFile && file.length() > 0L
+                    val copied = validOutput && copyToChosenFolder(
+                        file, "${base}_compressed_$index.mp4", "video/mp4"
+                    )
                     file.delete()
                     runOnUiThread {
-                        if (copied) videoSuccess++ else videoFailed++
+                        if (copied) {
+                            videoSuccess++
+                            if (outputIsLarger) videoNotReduced++
+                        } else videoFailed++
                         videoIndex++
-                        setProgress(videoIndex * 100 / videoQueue.size, "Video " + videoIndex + "/" + videoQueue.size)
+                        setProgress(videoIndex * 100 / videoQueue.size, "Video $videoIndex/${videoQueue.size}")
                         convertNextVideo()
                     }
                 }
             },
-            onError = {
+            onProgress = { filePercent ->
+                val overall = ((videoIndex * 100) + filePercent) / videoQueue.size.coerceAtLeast(1)
+                runOnUiThread { setProgress(overall, "Kompres video $index/${videoQueue.size}") }
+            },
+            onError = { message ->
                 temp.delete()
                 videoFailed++
                 videoIndex++
                 runOnUiThread {
-                    status.text = "Video $index gagal: $it"
+                    status.text = "Video $index gagal: $message"
                     convertNextVideo()
                 }
             }
         )
-        val targetBitrate = if (compressVideoQueue) {
-            runCatching { estimatedTargetVideoBitrate(readVideoInfo(uri), compressionPercent) }.getOrDefault(800_000)
-        } else null
-        activeProcessor?.convertToMp4(uri, temp, targetBitrate)
+        val targetBitrate = runCatching {
+            estimatedTargetVideoBitrate(readVideoInfo(uri), compressionPercent)
+        }.getOrDefault(800_000)
+        val sourceHeight = runCatching { readVideoInfo(uri).height }.getOrDefault(0)
+        activeProcessor?.convertToMp4(uri, temp, targetBitrate, if (sourceHeight > 720) 720 else null)
     }
 
     private fun extractAudioBatch() {
+        if (isProcessing) { toast("Proses sedang berjalan."); return }
         if (selectedFiles.isEmpty()) { toast("Pilih video terlebih dahulu."); return }
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
         audioQueue = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
@@ -523,13 +1228,16 @@ class MainActivity : Activity() {
         audioIndex = 0
         audioSuccess = 0
         audioFailed = 0
+        isProcessing = true
         extractNextAudio()
     }
 
     private fun extractNextAudio() {
         if (audioIndex >= audioQueue.size) {
             status.text = "Ekstraksi audio selesai: $audioSuccess berhasil, $audioFailed gagal."
+            setProgress(100, "Ekstraksi audio selesai")
             activeAudioProcessor = null
+            isProcessing = false
             return
         }
         val uri = audioQueue[audioIndex]
@@ -567,8 +1275,10 @@ class MainActivity : Activity() {
     private fun removeBackgroundBatch() {
         if (selectedFiles.isEmpty()) { toast("Pilih foto terlebih dahulu."); return }
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        if (isProcessing) { toast("Proses sedang berjalan."); return }
         val images = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
         if (images.isEmpty()) { toast("Tidak ada foto pada pilihan."); return }
+        isProcessing = true
         setProgress(0, "AI menghapus background dari " + images.size + " foto")
         executor.execute {
             var success = 0
@@ -603,9 +1313,226 @@ class MainActivity : Activity() {
                 setProgress((index + 1) * 100 / images.size, "AI background remover " + (index + 1) + "/" + images.size)
             }
             runOnUiThread {
+                isProcessing = false
+                setProgress(100, "Penghapusan background selesai")
                 status.text = "AI penghapus background selesai: $success berhasil, $failed gagal. Mendukung manusia, hewan, dan objek; model diunduh saat pertama kali digunakan."
             }
         }
+    }
+
+    private fun buildGeminiChatPage(parent: LinearLayout) {
+        // Full-screen conversational layout: messages scroll vertically; composer stays pinned.
+        val topBar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(2, 2, 2, 12)
+        }
+        val titleColumn = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleColumn.addView(TextView(this).apply {
+            text = "Gemini Assistant"; textSize = 21f
+            setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
+        })
+        titleColumn.addView(TextView(this).apply {
+            text = "Media Master Converter"; textSize = 13f; setTextColor(0xFF9FB4D3.toInt())
+        })
+        topBar.addView(titleColumn, LinearLayout.LayoutParams(0, -2, 1f))
+        topBar.addView(TextView(this).apply {
+            text = "⚙"; textSize = 23f; gravity = android.view.Gravity.CENTER
+            setTextColor(0xFF69E7F8.toInt()); setOnClickListener { showGeminiSettings() }
+        }, LinearLayout.LayoutParams(44, 48))
+        parent.addView(topBar)
+
+        val chatScroll = ScrollView(this).apply {
+            isFillViewport = true; clipToPadding = false; setPadding(0, 6, 0, 12)
+            descendantFocusability = ViewGroup.FOCUS_BEFORE_DESCENDANTS
+        }
+        val chatArea = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(2, 4, 2, 12)
+        }
+        if (geminiMessages.isEmpty()) {
+            chatArea.addView(TextView(this).apply {
+                text = "Halo! 👋\nAku siap membantu mengolah foto, video, dan audio.\n\nKirim media atau tulis apa yang ingin kamu lakukan."
+                textSize = 17f; setLineSpacing(5f, 1.05f); setTextColor(0xFFEAF1FF.toInt())
+                setPadding(16, 15, 16, 15)
+                background = roundedBackground(0xFF172440.toInt(), 20, 0xFF344E78.toInt())
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 })
+        }
+        geminiMessages.forEach { message ->
+            val isUser = message.first == "user"
+            val bubble = TextView(this).apply {
+                text = message.second; textSize = 16f; setLineSpacing(4f, 1.04f)
+                setTextColor(0xFFEAF1FF.toInt()); setPadding(16, 13, 16, 13)
+                background = roundedBackground(if (isUser) 0xFF075B70.toInt() else 0xFF192641.toInt(),
+                    20, if (isUser) 0xFF168AA0.toInt() else 0xFF344A70.toInt())
+            }
+            val wrapper = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = if (isUser) android.view.Gravity.END else android.view.Gravity.START
+                setPadding(if (isUser) 34 else 0, 5, if (isUser) 0 else 34, 5)
+                addView(bubble, LinearLayout.LayoutParams(-1, -2))
+            }
+            chatArea.addView(wrapper, LinearLayout.LayoutParams(-1, -2))
+        }
+        if (selectedFiles.isNotEmpty()) {
+            chatArea.addView(TextView(this).apply {
+                text = "Lampiran (\${selectedFiles.size})"; textSize = 13f
+                setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFF72E5F5.toInt())
+                setPadding(4, 10, 4, 7)
+            })
+            selectedFiles.forEach { uri ->
+                val mime = mediaMimeType(uri)
+                val row = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+                    setPadding(10, 8, 10, 8)
+                    background = roundedBackground(0xFF15223B.toInt(), 14, 0xFF344B70.toInt())
+                }
+                row.addView(TextView(this).apply {
+                    text = if (mime.startsWith("image/")) "▧" else if (mime.startsWith("video/")) "▶" else "♫"
+                    textSize = 25f; gravity = android.view.Gravity.CENTER; setTextColor(0xFF70E7F7.toInt())
+                }, LinearLayout.LayoutParams(42, 42))
+                row.addView(TextView(this).apply {
+                    text = displayName(uri); textSize = 14f; maxLines = 2; setTextColor(0xFFE8F0FF.toInt())
+                }, LinearLayout.LayoutParams(0, -2, 1f))
+                chatArea.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 6 })
+            }
+        }
+        pendingGeminiAction?.let { action ->
+            chatArea.addView(TextView(this).apply {
+                text = "Menjalankan: " + action.optString("summary"); textSize = 14f
+                setTextColor(0xFFB8F6E8.toInt()); setPadding(12, 10, 12, 10)
+                background = roundedBackground(0xFF173B3A.toInt(), 14, 0xFF42DDB4.toInt())
+            })
+        }
+        chatScroll.addView(chatArea)
+        parent.addView(chatScroll, LinearLayout.LayoutParams(-1, 0, 1f))
+
+        val composer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(8, 7, 8, 7); background = roundedBackground(0xFF15213A.toInt(), 24, 0xFF405B8A.toInt())
+        }
+        composer.addView(TextView(this).apply {
+            text = "＋"; textSize = 30f; gravity = android.view.Gravity.CENTER
+            setTextColor(0xFF70E7F7.toInt()); setOnClickListener { chooseFiles("*/*") }
+        }, LinearLayout.LayoutParams(48, 50))
+        val input = EditText(this).apply {
+            hint = "Ketik pesan..."; textSize = 16f; minLines = 1; maxLines = 5
+            setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0xFF9FB1CC.toInt())
+            setPadding(10, 9, 10, 9); background = null
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEND
+        }
+        composer.addView(input, LinearLayout.LayoutParams(0, -2, 1f))
+        val send = TextView(this).apply {
+            text = "➤"; textSize = 23f; gravity = android.view.Gravity.CENTER
+            setTextColor(0xFF071321.toInt()); background = roundedBackground(0xFF55E9FF.toInt(), 18)
+        }
+        composer.addView(send, LinearLayout.LayoutParams(48, 48))
+        send.setOnClickListener {
+            val userText = input.text.toString().trim()
+            if (userText.isBlank() && selectedFiles.isEmpty()) { input.error = "Tulis pesan atau lampirkan media"; return@setOnClickListener }
+            val key = preferences.getString("gemini_key", "").orEmpty()
+            val model = preferences.getString("gemini_model", "gemini-3.8-flash").orEmpty()
+            if (key.isBlank()) { showGeminiSettings(); return@setOnClickListener }
+            val messageText = userText.ifBlank { "Tolong analisis media yang saya lampirkan dan tanyakan apa yang ingin saya lakukan." }
+            geminiMessages.add("user" to messageText)
+            val history = geminiMessages.takeLast(16).joinToString("\\n") {
+                (if (it.first == "user") "Pengguna" else "Gemini") + ": " + it.second
+            }
+            val files = selectedFiles.map { displayName(it) + " (" + mediaMimeType(it) + ")" }
+            input.isEnabled = false; send.isEnabled = false; send.text = "…"
+            executor.execute {
+                try {
+                    val prompt = """
+Kamu adalah Gemini Assistant di aplikasi Android Media Master Converter.
+Balas HANYA JSON valid tanpa markdown.
+Skema chat: {"type":"chat","message":"jawaban"}.
+Skema aksi: {"type":"action","action":"nama_aksi","summary":"ringkasan","parameters":{...}}.
+Whitelist aksi:
+compress_photo {"quality": integer 10..95}
+convert_photo {"format":"image/jpeg" atau "image/png" atau "image/webp"}
+enhance_photo {"quality": integer 10..100}
+remove_background {}
+compress_video {"reduction": integer 10..85}
+enhance_video {"mode":"offline"}
+stabilize_video {}
+extract_audio {}
+Jika perintah jelas dan media cocok, keluarkan JSON action agar aplikasi langsung menjalankan mesin pemrosesan lokal. Jika belum jelas, tanyakan detailnya melalui type chat. Jangan pernah mengaku proses selesai sebelum aplikasi melakukannya. Gunakan Bahasa Indonesia.
+File terpilih: \${files.joinToString("; ").ifBlank { "TIDAK ADA" }}
+Percakapan:
+\${history}
+Pesan terbaru:
+\${messageText}
+""".trimIndent()
+                    val raw = GeminiClient.generate(key, model, prompt)
+                    val jsonText = raw.substringAfter("{", "").let { "{" + it.substringBeforeLast("}", "") + "}" }
+                    val parsed = JSONObject(jsonText)
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            if (parsed.optString("type") == "action") {
+                                val allowed = setOf("compress_photo","convert_photo","enhance_photo","remove_background","compress_video","enhance_video","stabilize_video","extract_audio")
+                                if (parsed.optString("action") in allowed) {
+                                    pendingGeminiAction = parsed; executeGeminiAction()
+                                    if (pendingGeminiAction == null) geminiMessages.add("assistant" to ("Perintah diteruskan ke pemrosesan aplikasi: " + parsed.optString("summary")))
+                                } else geminiMessages.add("assistant" to "Aksi tersebut tidak didukung.")
+                            } else geminiMessages.add("assistant" to parsed.optString("message", "Boleh jelaskan lagi kebutuhanmu?"))
+                            render()
+                        }
+                    }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            geminiMessages.add("assistant" to ("Maaf, Gemini gagal merespons: " + (error.message ?: "Periksa koneksi dan API key.")))
+                            render()
+                        }
+                    }
+                }
+            }
+        }
+        parent.addView(composer, LinearLayout.LayoutParams(-1, -2).apply { topMargin = 8; bottomMargin = 4 })
+        parent.addView(TextView(this).apply {
+            text = "Gemini • Pengaturan API dan model"; textSize = 12f
+            gravity = android.view.Gravity.CENTER; setTextColor(0xFF83DFF5.toInt())
+            setPadding(8, 5, 8, 3); setOnClickListener { showGeminiSettings() }
+        })
+        chatScroll.post { chatScroll.fullScroll(ViewGroup.FOCUS_DOWN) }
+    }
+
+    private fun executeGeminiAction() {
+        val action = pendingGeminiAction ?: return
+        if (isProcessing) { toast("Masih ada proses yang berjalan."); return }
+        val params = action.optJSONObject("parameters") ?: JSONObject()
+        val actionName = action.optString("action")
+        val photoAction = actionName in setOf("compress_photo","convert_photo","enhance_photo","remove_background")
+        val matching = selectedFiles.filter { if (photoAction) mediaMimeType(it).startsWith("image/") else mediaMimeType(it).startsWith("video/") }
+        if (matching.isEmpty()) { toast(if (photoAction) "Pilih foto terlebih dahulu." else "Pilih video terlebih dahulu."); return }
+        selectedFiles = matching
+        if (photoAction) {
+            photoTask = when(actionName) {
+                "compress_photo" -> "compress"
+                "convert_photo" -> "convert"
+                "enhance_photo" -> "enhance"
+                else -> "background"
+            }
+            if (photoTask == "compress") photoQuality = params.optInt("quality",75).coerceIn(10,95)
+            if (photoTask == "enhance") photoQuality = params.optInt("quality",65).coerceIn(10,100)
+            if (photoTask == "convert") photoOutputMime = params.optString("format","image/jpeg").takeIf { it in setOf("image/jpeg","image/png","image/webp") } ?: "image/jpeg"
+        } else {
+            videoTask = when(actionName) {
+                "compress_video" -> "compress"
+                "enhance_video" -> "enhance"
+                "stabilize_video" -> "stabilize"
+                else -> "audio"
+            }
+            if (videoTask == "compress") {
+                videoReduction = params.optInt("reduction",35).coerceIn(10,85)
+                compressionPercent = videoReduction
+            }
+            if (videoTask == "enhance") videoEnhancementMode = "offline"
+        }
+        pendingGeminiAction = null
+        currentPage = "home"
+        render()
+        toast("Gemini menerapkan perintah. Proses dimulai.")
+        startConfiguredProcessing()
     }
 
     private fun showGeminiSettings() {
@@ -654,14 +1581,17 @@ class MainActivity : Activity() {
     private fun updateFileList() {
         val names = selectedFiles.take(25).mapIndexed { i, uri -> (i + 1).toString() + ". " + displayName(uri) }
         val suffix = if (selectedFiles.size > 25) "\n... dan " + (selectedFiles.size - 25) + " file lainnya" else ""
-        fileList.text = if (names.isEmpty()) "Belum ada file dipilih." else "FILE TERPILIH (" + selectedFiles.size + ")\n" + names.joinToString("\n") + suffix
+        selectedFilesView.text = if (names.isEmpty()) "Belum ada file dipilih." else "FILE TERPILIH (" + selectedFiles.size + ")\n" + names.joinToString("\n") + suffix
     }
 
     private fun setProgress(value: Int, label: String) {
         runOnUiThread {
             val percent = value.coerceIn(0, 100)
-            progressBar.progress = percent
+            progressBar.setProgress(percent, true)
             progressLabel.text = label + " • " + percent + "%"
+            if (::loadingSpinner.isInitialized) {
+                loadingSpinner.visibility = if (percent in 1..99) android.view.View.VISIBLE else android.view.View.GONE
+            }
         }
     }
     private fun toast(message: String) = Toast.makeText(this, message, Toast.LENGTH_LONG).show()
