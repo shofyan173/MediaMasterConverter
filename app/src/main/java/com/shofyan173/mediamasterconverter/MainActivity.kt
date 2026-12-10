@@ -537,7 +537,6 @@ class MainActivity : Activity() {
     private fun buildSettingsPage(parent: LinearLayout) {
         actionPanel(parent, "Gemini AI", "API key dan pilihan model", "PENGATURAN GEMINI") { showGeminiSettings() }
         actionPanel(parent, "Folder hasil", "Lokasi penyimpanan media yang selesai diproses", "PILIH FOLDER HASIL") { chooseOutputFolder() }
-        actionPanel(parent, "Fitur tambahan", "Hapus background, ekstrak audio, dan folder sumber.", "BUKA FITUR TAMBAHAN") { currentPage = "tools"; render() }
     }
 
     private fun buildAboutPage(parent: LinearLayout) {
