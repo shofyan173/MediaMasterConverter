@@ -125,7 +125,7 @@ class MainActivity : Activity() {
         val nav = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER
-            setPadding(4, 8, 4, 4)
+            setPadding(4, 5, 4, 5)
             background = roundedBackground(0xFF10182C.toInt(), 22, 0xFF273A66.toInt())
         }
         listOf(Triple("home","⌂","Beranda"), Triple("history","◷","Riwayat"),
@@ -134,11 +134,12 @@ class MainActivity : Activity() {
             val tab = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
-                setPadding(2, 4, 2, 4)
+                setPadding(2, 3, 2, 3)
+                minimumHeight = 54
                 setOnClickListener { currentPage = item.first; render() }
             }
             tab.addView(TextView(this).apply {
-                text = item.second; textSize = 21f
+                text = item.second; textSize = 19f
                 gravity = android.view.Gravity.CENTER
                 setTextColor(if(selected) 0xFF43E9FF.toInt() else 0xFF8794B4.toInt())
             })
@@ -155,7 +156,7 @@ class MainActivity : Activity() {
     }
 
     private fun neonButton(label: String, action: () -> Unit): TextView = TextView(this).apply {
-        text = label; textSize = 22f; gravity = android.view.Gravity.CENTER
+        text = label; textSize = if (label.length <= 8) 14f else 15f; gravity = android.view.Gravity.CENTER
         setTextColor(0xFFFFFFFF.toInt())
         background = roundedBackground(0xFF172440.toInt(), 16, 0xFF3B8BCE.toInt())
         setOnClickListener { action() }
@@ -196,7 +197,7 @@ class MainActivity : Activity() {
                            colors: IntArray, action: () -> Unit) {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setPadding(14, 14, 12, 14)
+            setPadding(12, 12, 10, 12)
             background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
                 cornerRadius = 20f; setStroke(2, 0x665EDCFF)
             }
@@ -207,13 +208,13 @@ class MainActivity : Activity() {
             text = icon; textSize = 25f; setTextColor(0xFFFFFFFF.toInt())
         })
         card.addView(TextView(this).apply {
-            text = title; textSize = 15f; setTypeface(null, android.graphics.Typeface.BOLD)
+            text = title; textSize = 14f; maxLines = 2; setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(0xFFFFFFFF.toInt()); setPadding(0, 8, 0, 2)
         })
         card.addView(TextView(this).apply {
-            text = subtitle; textSize = 11f; setTextColor(0xFFE4EDFF.toInt())
+            text = subtitle; textSize = 10f; maxLines = 2; setTextColor(0xFFE4EDFF.toInt())
         })
-        parent.addView(card, LinearLayout.LayoutParams(0, 116, 1f).apply { setMargins(4, 4, 4, 8) })
+        parent.addView(card, LinearLayout.LayoutParams(0, 112, 1f).apply { setMargins(4, 4, 4, 8) })
     }
 
     private fun addFeatureRow(parent: LinearLayout, a: Triple<String,String,String>, b: Triple<String,String,String>,
@@ -243,7 +244,7 @@ class MainActivity : Activity() {
         }
         panel.addView(TextView(this).apply { text = title; textSize = 17f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt()) })
         panel.addView(TextView(this).apply { text = description; textSize = 12f; setTextColor(0xFFB9C8E3.toInt()); setPadding(0, 6, 0, 12) })
-        panel.addView(neonButton(actionLabel) { action() }, LinearLayout.LayoutParams(-1, 48))
+        panel.addView(neonButton(if (actionLabel == "PENGATURAN GEMINI") "SETUP" else if (actionLabel == "PILIH FOLDER HASIL") "PILIH" else actionLabel) { action() }, LinearLayout.LayoutParams(-1, 40))
         parent.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
     }
 
@@ -271,15 +272,6 @@ class MainActivity : Activity() {
 
     private fun buildHomePage(parent: LinearLayout) {
         addHero(parent)
-        val summary = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL; setPadding(14, 12, 14, 12)
-            background = roundedBackground(0xFF111D36.toInt(), 16, 0xFF315A8D.toInt())
-        }
-        summary.addView(TextView(this).apply {
-            text = "✦  Semua alat media dalam satu tempat\nPilih file, tentukan hasil, lalu proses."; textSize = 12f
-            setTextColor(0xFFD7E7FF.toInt())
-        })
-        parent.addView(summary, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
         sectionTitle(parent, "Solusi Media", "Pilih fitur yang ingin digunakan")
         val blue = intArrayOf(0xFF0755A9.toInt(),0xFF102B72.toInt())
         val purple = intArrayOf(0xFF7020C6.toInt(),0xFF32106F.toInt())
