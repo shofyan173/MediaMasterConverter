@@ -387,19 +387,15 @@ class MainActivity : Activity() {
         control(videoColumn, "CONVERT VIDEO", 0xFF7020C6.toInt(), "Pilih format keluaran", { showVideoFormatSettings() })
         control(photoColumn, "PERJELAS FOTO", 0xFFB31268.toInt(), "Atur peningkatan kualitas", { showPhotoEnhancementSettings() })
         control(videoColumn, "PERJELAS VIDEO", 0xFF087C9A.toInt(), "Pilih metode saat menekan PROSES", { videoTask = "enhance"; videoEnhancementMode = null; toast("Jernihkan video ditambahkan. Tekan PROSES untuk memilih metode.") })
-        control(photoColumn, "HAPUS BACKGROUND", 0xFFB31268.toInt(), "Hapus latar foto dengan AI", {
-            if (selectedFiles.none { mediaMimeType(it).startsWith("image/") }) {
-                chooseFiles("image/*")
-            } else {
-                removeBackgroundBatch()
-            }
+        control(photoColumn, "HAPUS BACKGROUND", 0xFFB31268.toInt(), "Pilih tugas, lalu tekan PROSES", {
+            photoTask = "background"
+            if (selectedFiles.none { mediaMimeType(it).startsWith("image/") }) chooseFiles("image/*")
+            else toast("Tugas hapus background dipilih. Tekan PROSES untuk menjalankan.")
         })
-        control(videoColumn, "EKSTRAK AUDIO", 0xFF087C9A.toInt(), "Ambil suara video ke M4A", {
-            if (selectedFiles.none { mediaMimeType(it).startsWith("video/") }) {
-                chooseFiles("video/*")
-            } else {
-                extractAudioBatch()
-            }
+        control(videoColumn, "EKSTRAK AUDIO", 0xFF087C9A.toInt(), "Pilih tugas, lalu tekan PROSES", {
+            videoTask = "audio"
+            if (selectedFiles.none { mediaMimeType(it).startsWith("video/") }) chooseFiles("video/*")
+            else toast("Tugas ekstrak audio dipilih. Tekan PROSES untuk menjalankan.")
         })
         columns.addView(photoColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 5 })
         columns.addView(videoColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginStart = 5 })
@@ -537,21 +533,21 @@ class MainActivity : Activity() {
             }
             return
         }
-        if (photos.isNotEmpty() && photoTask == "convert") {
-            processImages(photoOutputMime, 92, "_converted")
-        } else if (photos.isNotEmpty() && photoTask == "compress") {
-            processImages("image/jpeg", photoQuality, "_compressed")
-        } else if (photos.isNotEmpty() && photoTask == "enhance") {
-            enhancePhotosBatch()
+        if (photos.isNotEmpty()) {
+            when (photoTask) {
+                "convert" -> processImages(photoOutputMime, 92, "_converted")
+                "compress" -> processImages("image/jpeg", photoQuality, "_compressed")
+                "enhance" -> enhancePhotosBatch()
+                "background" -> removeBackgroundBatch()
+            }
         }
         if (videos.isNotEmpty()) {
             when (videoTask) {
                 "compress" -> startVideoCompression(videoReduction)
                 "enhance" -> {
-                    if (videoEnhancementMode == "offline" || videoEnhancementMode == "hybrid") {
-                        startVideoEnhancementBatch()
-                    }
+                    if (videoEnhancementMode == "offline" || videoEnhancementMode == "hybrid") startVideoEnhancementBatch()
                 }
+                "audio" -> extractAudioBatch()
                 else -> startVideoConversion(false)
             }
         }
@@ -581,7 +577,12 @@ class MainActivity : Activity() {
         sectionTitle(parent, "Hapus Background", "AI memisahkan subjek dari latar belakang.")
         comparisonPanel(parent, "SEBELUM", "SESUDAH", "🖼", "✂")
         actionPanel(parent, "Teknologi AI", "Berbasis Google ML Kit. Mendukung manusia, hewan, dan berbagai objek. Hasil PNG transparan.", "PILIH FOTO") { chooseFiles() }
-        actionPanel(parent, "Proses penghapusan", "Pilih foto lalu jalankan penghapus background secara offline setelah model tersedia.", "PROSES SEKARANG") { removeBackgroundBatch() }
+        actionPanel(parent, "Pilih tugas", "Pilih foto, lalu tekan tombol PROSES di dashboard untuk menjalankan penghapus background.", "PILIH FOTO") {
+            photoTask = "background"
+            chooseFiles("image/*")
+            currentPage = "home"
+            render()
+        }
     }
 
     private fun buildHistoryPage(parent: LinearLayout) {
@@ -599,10 +600,18 @@ class MainActivity : Activity() {
     }
     private fun buildToolsPage(parent: LinearLayout) {
         sectionTitle(parent, "Fitur tambahan", "Fitur ini tetap tersedia dan terpisah dari alur utama.")
-        actionPanel(parent, "Hapus Background", "Hapus latar foto dengan ML Kit AI dan simpan sebagai PNG transparan.", "PILIH & HAPUS BACKGROUND") {
-            if (selectedFiles.none { mediaMimeType(it).startsWith("image/") }) chooseFiles("image/*") else removeBackgroundBatch()
+        actionPanel(parent, "Hapus Background", "Pilih foto dan tugas. Pemrosesan dimulai setelah tombol PROSES ditekan.", "PILIH FOTO") {
+            photoTask = "background"
+            chooseFiles("image/*")
+            currentPage = "home"
+            render()
         }
-        actionPanel(parent, "Ekstrak Audio", "Ambil audio dari video dan simpan sebagai M4A.", "EKSTRAK AUDIO") { extractAudioBatch() }
+        actionPanel(parent, "Ekstrak Audio", "Pilih video dan tugas. Pemrosesan dimulai setelah tombol PROSES ditekan.", "PILIH VIDEO") {
+            videoTask = "audio"
+            chooseFiles("video/*")
+            currentPage = "home"
+            render()
+        }
         actionPanel(parent, "Gemini AI", "Atur API key milik sendiri dan pilihan model Gemini.", "PENGATURAN GEMINI") { showGeminiSettings() }
         actionPanel(parent, "Folder hasil", "Tentukan lokasi penyimpanan seluruh hasil pemrosesan.", "PILIH FOLDER HASIL") { chooseOutputFolder() }
         actionPanel(parent, "Folder sumber", "Tambahkan media dari folder yang dipilih ke daftar file.", "PILIH FOLDER SUMBER") { chooseSourceFolder() }
@@ -1138,6 +1147,7 @@ class MainActivity : Activity() {
     }
 
     private fun extractAudioBatch() {
+        if (isProcessing) { toast("Proses sedang berjalan."); return }
         if (selectedFiles.isEmpty()) { toast("Pilih video terlebih dahulu."); return }
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
         audioQueue = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
@@ -1145,13 +1155,16 @@ class MainActivity : Activity() {
         audioIndex = 0
         audioSuccess = 0
         audioFailed = 0
+        isProcessing = true
         extractNextAudio()
     }
 
     private fun extractNextAudio() {
         if (audioIndex >= audioQueue.size) {
             status.text = "Ekstraksi audio selesai: $audioSuccess berhasil, $audioFailed gagal."
+            setProgress(100, "Ekstraksi audio selesai")
             activeAudioProcessor = null
+            isProcessing = false
             return
         }
         val uri = audioQueue[audioIndex]
@@ -1189,8 +1202,10 @@ class MainActivity : Activity() {
     private fun removeBackgroundBatch() {
         if (selectedFiles.isEmpty()) { toast("Pilih foto terlebih dahulu."); return }
         if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
+        if (isProcessing) { toast("Proses sedang berjalan."); return }
         val images = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
         if (images.isEmpty()) { toast("Tidak ada foto pada pilihan."); return }
+        isProcessing = true
         setProgress(0, "AI menghapus background dari " + images.size + " foto")
         executor.execute {
             var success = 0
@@ -1225,6 +1240,8 @@ class MainActivity : Activity() {
                 setProgress((index + 1) * 100 / images.size, "AI background remover " + (index + 1) + "/" + images.size)
             }
             runOnUiThread {
+                isProcessing = false
+                setProgress(100, "Penghapusan background selesai")
                 status.text = "AI penghapus background selesai: $success berhasil, $failed gagal. Mendukung manusia, hewan, dan objek; model diunduh saat pertama kali digunakan."
             }
         }
