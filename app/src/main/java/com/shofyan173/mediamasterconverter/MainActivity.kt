@@ -360,30 +360,6 @@ class MainActivity : Activity() {
         brandBanner.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
         parent.addView(brandBanner, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
 
-        val geminiCard = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(16, 14, 16, 14)
-            background = roundedBackground(0xFF17264A.toInt(), 16, 0xFF5B70E8.toInt())
-            setOnClickListener { currentPage = "gemini"; render() }
-        }
-        val geminiInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
-        geminiInfo.addView(TextView(this).apply {
-            text = "✦ GEMINI AI ASSISTANT"
-            textSize = 14f; setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFFFFFFFF.toInt())
-        })
-        geminiInfo.addView(TextView(this).apply {
-            text = "Ngobrol, minta saran, dan cari cara terbaik mengolah media."
-            textSize = 11f; setTextColor(0xFFB9C9EA.toInt()); setPadding(0, 4, 0, 0)
-        })
-        geminiCard.addView(geminiInfo, LinearLayout.LayoutParams(0, -2, 1f))
-        geminiCard.addView(TextView(this).apply {
-            text = "BUKA  ›"; textSize = 11f; setTypeface(null, android.graphics.Typeface.BOLD)
-            setTextColor(0xFF78E8FF.toInt())
-        })
-        parent.addView(geminiCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 })
-
         val intro = TextView(this).apply {
             text = "Pilih media, atur hasil, lalu tekan PROSES."
             textSize = 12f; setTextColor(0xFF9FB1CC.toInt()); setPadding(4, 0, 4, 12)
@@ -492,13 +468,6 @@ class MainActivity : Activity() {
             gravity = android.view.Gravity.CENTER_HORIZONTAL
             bottomMargin = 6
         })
-        val tools = TextView(this).apply {
-            text = "Fitur tambahan: Hapus Background • Ekstrak Audio • Gemini AI • Folder Hasil"
-            textSize = 10f; setTextColor(0xFF8FA4C2.toInt()); gravity = android.view.Gravity.CENTER
-            setPadding(4, 8, 4, 8)
-            setOnClickListener { currentPage = "tools"; render() }
-        }
-        parent.addView(tools)
         updateFileList()
     }
 
