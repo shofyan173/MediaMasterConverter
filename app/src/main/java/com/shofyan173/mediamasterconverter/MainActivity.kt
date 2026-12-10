@@ -59,6 +59,7 @@ class MainActivity : Activity() {
     private var videoReduction = 35
     private var photoOutputMime = "image/jpeg"
     private var selectedVideoFormat = "MP4"
+    private var videoEnhancementMode: String? = null
     private var isProcessing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -384,7 +385,7 @@ class MainActivity : Activity() {
         control(photoColumn, "CONVERT FOTO", 0xFF7020C6.toInt(), "JPG • PNG • WEBP", { showPhotoFormatSettings() })
         control(videoColumn, "CONVERT VIDEO", 0xFF7020C6.toInt(), "Pilih format keluaran", { showVideoFormatSettings() })
         control(photoColumn, "PERJELAS FOTO", 0xFFB31268.toInt(), "Atur peningkatan kualitas", { showPhotoEnhancementSettings() })
-        control(videoColumn, "PERJELAS VIDEO", 0xFF087C9A.toInt(), "Peningkatan video belum tersedia", { showVideoEnhancementNotice() })
+        control(videoColumn, "PERJELAS VIDEO", 0xFF087C9A.toInt(), "Pilih metode saat menekan PROSES", { videoTask = "enhance"; videoEnhancementMode = null; toast("Jernihkan video ditambahkan. Tekan PROSES untuk memilih metode.") })
         control(photoColumn, "HAPUS BACKGROUND", 0xFFB31268.toInt(), "Hapus latar foto dengan AI", {
             if (selectedFiles.none { mediaMimeType(it).startsWith("image/") }) {
                 chooseFiles("image/*")
@@ -490,10 +491,29 @@ class MainActivity : Activity() {
             .show()
     }
 
-    private fun showVideoEnhancementNotice() {
-        AlertDialog.Builder(this).setTitle("Perjelas video")
-            .setMessage("Mesin saat ini belum memiliki filter peningkatan detail video. Menaikkan bitrate saja tidak membuat detail video sumber menjadi lebih jelas. Saya tidak akan menjalankan proses palsu atau mengklaim video sudah diperjelas.")
-            .setPositiveButton("Mengerti", null).show()
+    private fun showVideoEnhancementModeDialog(onSelected: (String) -> Unit) {
+        val options = arrayOf(
+            "Offline saja — filter ringan, tanpa AI",
+            "AI saja — belum diaktifkan pada tahap ini",
+            "Keduanya (Hybrid) — offline dahulu, AI menyusul"
+        )
+        AlertDialog.Builder(this)
+            .setTitle("Pilih metode jernihkan video")
+            .setSingleChoiceItems(options, 0) { dialog, which ->
+                when (which) {
+                    0 -> { dialog.dismiss(); onSelected("offline") }
+                    1 -> {
+                        dialog.dismiss()
+                        AlertDialog.Builder(this)
+                            .setTitle("AI lokal belum tersedia")
+                            .setMessage("Tahap ini memprioritaskan pemrosesan offline yang ringan dan aman. AI lokal belum diaktifkan agar aplikasi tidak memaksakan proses yang berisiko mengubah detail video atau membebani HP.")
+                            .setPositiveButton("Mengerti", null).show()
+                    }
+                    2 -> { dialog.dismiss(); onSelected("hybrid") }
+                }
+            }
+            .setNegativeButton("Batal", null)
+            .show()
     }
 
     private fun startConfiguredProcessing() {
@@ -509,6 +529,13 @@ class MainActivity : Activity() {
         val photos = selectedFiles.filter { mediaMimeType(it).startsWith("image/") }
         val videos = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
         if (photos.isEmpty() && videos.isEmpty()) { toast("Pilihan tidak berisi foto atau video."); return }
+        if (videos.isNotEmpty() && videoTask == "enhance" && videoEnhancementMode == null) {
+            showVideoEnhancementModeDialog { selectedMode ->
+                videoEnhancementMode = selectedMode
+                startConfiguredProcessing()
+            }
+            return
+        }
         if (photos.isNotEmpty() && photoTask == "convert") {
             processImages(photoOutputMime, 92, "_converted")
         } else if (photos.isNotEmpty() && photoTask == "compress") {
@@ -517,8 +544,15 @@ class MainActivity : Activity() {
             enhancePhotosBatch()
         }
         if (videos.isNotEmpty()) {
-            if (videoTask == "compress") startVideoCompression(videoReduction)
-            else startVideoConversion(false)
+            when (videoTask) {
+                "compress" -> startVideoCompression(videoReduction)
+                "enhance" -> {
+                    if (videoEnhancementMode == "offline" || videoEnhancementMode == "hybrid") {
+                        startVideoEnhancementBatch()
+                    }
+                }
+                else -> startVideoConversion(false)
+            }
         }
         if (photos.isEmpty() && videos.isEmpty()) toast("Tidak ada media yang sesuai.")
     }
