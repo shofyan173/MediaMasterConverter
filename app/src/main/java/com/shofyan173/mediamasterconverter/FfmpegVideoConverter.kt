@@ -95,9 +95,9 @@ class FfmpegVideoConverter(
         val encoding = when (format) {
             "3GP" -> "-c:v mpeg4 -b:v 1200k -pix_fmt yuv420p -c:a aac -b:a 96k -ar 44100 -ac 2 -f 3gp"
             "AVI" -> "-c:v mpeg4 -q:v 4 -pix_fmt yuv420p -c:a pcm_s16le -f avi"
-            "MKV" -> "-c:v libopenh264 -b:v 1800k -pix_fmt yuv420p -c:a aac -b:a 128k -f matroska"
+            "MKV" -> "-c:v h264_mediacodec -b:v 1800k -pix_fmt yuv420p -c:a aac -b:a 128k -f matroska"
             "WEBM" -> "-c:v libvpx-vp9 -deadline realtime -cpu-used 5 -b:v 0 -crf 32 -pix_fmt yuv420p -c:a libopus -b:a 96k -f webm"
-            else -> "-c:v libopenh264 -b:v 1800k -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart -f mp4"
+            else -> "-c:v h264_mediacodec -b:v 1800k -pix_fmt yuv420p -c:a aac -b:a 128k -movflags +faststart -f mp4"
         }
         return "$common $encoding $outputPath"
     }
