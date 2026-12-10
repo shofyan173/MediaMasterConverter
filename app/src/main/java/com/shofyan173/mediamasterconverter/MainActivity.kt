@@ -27,6 +27,8 @@ import android.widget.Toast
 import java.io.File
 import java.io.FileInputStream
 import java.util.concurrent.Executors
+import org.json.JSONArray
+import org.json.JSONObject
 
 class MainActivity : Activity() {
     private val pickFiles = 100
@@ -61,6 +63,7 @@ class MainActivity : Activity() {
     private var photoOutputMime = "image/jpeg"
     private var videoEnhancementMode: String? = null
     private var isProcessing = false
+    private val geminiMessages = mutableListOf<Pair<String, String>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -127,6 +130,7 @@ class MainActivity : Activity() {
             "video" -> buildVideoPage(content)
             "background" -> buildBackgroundPage(content)
             "tools" -> buildToolsPage(content)
+            "gemini" -> buildGeminiChatPage(content)
             else -> buildHomePage(content)
         }
         scroll.addView(content)
@@ -348,6 +352,30 @@ class MainActivity : Activity() {
         })
         brandBanner.addView(brandText, LinearLayout.LayoutParams(0, -2, 1f))
         parent.addView(brandBanner, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+
+        val geminiCard = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(16, 14, 16, 14)
+            background = roundedBackground(0xFF17264A.toInt(), 16, 0xFF5B70E8.toInt())
+            setOnClickListener { currentPage = "gemini"; render() }
+        }
+        val geminiInfo = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        geminiInfo.addView(TextView(this).apply {
+            text = "✦ GEMINI AI ASSISTANT"
+            textSize = 14f; setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFFFFFFFF.toInt())
+        })
+        geminiInfo.addView(TextView(this).apply {
+            text = "Ngobrol, minta saran, dan cari cara terbaik mengolah media."
+            textSize = 11f; setTextColor(0xFFB9C9EA.toInt()); setPadding(0, 4, 0, 0)
+        })
+        geminiCard.addView(geminiInfo, LinearLayout.LayoutParams(0, -2, 1f))
+        geminiCard.addView(TextView(this).apply {
+            text = "BUKA  ›"; textSize = 11f; setTypeface(null, android.graphics.Typeface.BOLD)
+            setTextColor(0xFF78E8FF.toInt())
+        })
+        parent.addView(geminiCard, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 14 })
 
         val intro = TextView(this).apply {
             text = "Pilih media, atur hasil, lalu tekan PROSES."
@@ -1313,6 +1341,79 @@ class MainActivity : Activity() {
                 status.text = "AI penghapus background selesai: $success berhasil, $failed gagal. Mendukung manusia, hewan, dan objek; model diunduh saat pertama kali digunakan."
             }
         }
+    }
+
+    private fun buildGeminiChatPage(parent: LinearLayout) {
+        sectionTitle(parent, "Gemini AI Assistant", "Tanyakan apa saja tentang foto, video, kompresi, dan fitur aplikasi.")
+        if (preferences.getString("gemini_key", "").isNullOrBlank()) {
+            actionPanel(parent, "Hubungkan Gemini", "Masukkan API key pribadi dan pilih model Gemini terlebih dahulu.", "PENGATURAN GEMINI") { showGeminiSettings() }
+        }
+        val chatArea = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        if (geminiMessages.isEmpty()) {
+            chatArea.addView(TextView(this).apply {
+                text = "Halo! Saya Gemini Assistant.\n\nSaya bisa membantu memilih pengaturan kompresi, menjelaskan fitur, dan memberi saran pengolahan foto atau video. Apa yang ingin kamu lakukan?"
+                textSize = 14f; setTextColor(0xFFE6EEFF.toInt()); setPadding(14, 14, 14, 14)
+                background = roundedBackground(0xFF172440.toInt(), 16, 0xFF405B8A.toInt())
+            })
+        }
+        geminiMessages.forEach { message ->
+            val bubble = TextView(this).apply {
+                text = message.second; textSize = 13f; setTextColor(0xFFEAF2FF.toInt())
+                setPadding(13, 11, 13, 11)
+                background = roundedBackground(if (message.first == "user") 0xFF075B70.toInt() else 0xFF172440.toInt(), 14)
+            }
+            val wrapper = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = if (message.first == "user") android.view.Gravity.END else android.view.Gravity.START
+                setPadding(0, 5, 0, 5)
+                addView(bubble, LinearLayout.LayoutParams((resources.displayMetrics.widthPixels * .78f).toInt(), -2))
+            }
+            chatArea.addView(wrapper)
+        }
+        parent.addView(chatArea, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
+        val input = EditText(this).apply {
+            hint = "Tulis pesan untuk Gemini..."; textSize = 14f; minLines = 2; maxLines = 4
+            setTextColor(0xFFFFFFFF.toInt()); setHintTextColor(0xFF9FB1CC.toInt())
+            setPadding(12, 10, 12, 10)
+            background = roundedBackground(0xFF131F39.toInt(), 14, 0xFF405B8A.toInt())
+        }
+        parent.addView(input, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
+        val send = neonButton("KIRIM PESAN  ➤") { }
+        send.setOnClickListener {
+            val userText = input.text.toString().trim()
+            if (userText.isBlank()) { input.error = "Tulis pesan terlebih dahulu"; return@setOnClickListener }
+            val key = preferences.getString("gemini_key", "").orEmpty()
+            val model = preferences.getString("gemini_model", "gemini-3.8-flash").orEmpty()
+            if (key.isBlank()) { showGeminiSettings(); return@setOnClickListener }
+            geminiMessages.add("user" to userText)
+            send.isEnabled = false
+            send.text = "MENGHUBUNGI GEMINI..."
+            render()
+            executor.execute {
+                try {
+                    val history = geminiMessages.takeLast(16).joinToString("\n") {
+                        (if (it.first == "user") "Pengguna" else "Gemini") + ": " + it.second
+                    }
+                    val prompt = "Kamu adalah Gemini AI Assistant di aplikasi Media Master Converter. Jawab dalam Bahasa Indonesia dengan ramah, jelas, dan praktis. Aplikasi memiliki kompres foto/video, konversi foto, peningkatan foto/video, stabilisasi video, hapus background, dan ekstrak audio. Berikan rekomendasi pengaturan bila diminta, tetapi jangan mengaku bisa menjalankan proses atau mengubah file secara langsung. Untuk menjalankan proses, arahkan pengguna memilih fitur di beranda lalu menekan PROSES.\n\nPercakapan:\n" + history
+                    val answer = GeminiClient.generate(key, model, prompt)
+                    runOnUiThread { if (!isFinishing) { geminiMessages.add("assistant" to answer); render() } }
+                } catch (error: Exception) {
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            if (geminiMessages.isNotEmpty() && geminiMessages.last().first == "user") geminiMessages.removeAt(geminiMessages.lastIndex)
+                            toast("Gemini gagal: " + (error.message ?: "Periksa koneksi dan API key."))
+                            render()
+                        }
+                    }
+                }
+            }
+        }
+        parent.addView(send, LinearLayout.LayoutParams(-1, 48).apply { bottomMargin = 8 })
+        parent.addView(TextView(this).apply {
+            text = "Pengaturan API key dan model Gemini"; textSize = 11f
+            gravity = android.view.Gravity.CENTER; setTextColor(0xFF83DFF5.toInt())
+            setPadding(8, 10, 8, 10); setOnClickListener { showGeminiSettings() }
+        })
     }
 
     private fun showGeminiSettings() {
