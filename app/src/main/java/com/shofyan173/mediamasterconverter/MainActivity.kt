@@ -39,10 +39,8 @@ class MainActivity : Activity() {
     private var videoIndex = 0
     private var videoSuccess = 0
     private var videoFailed = 0
-    private var compressVideoQueue = false
     private var compressionPercent = 35
     private var activeProcessor: VideoProcessor? = null
-    private var activeFfmpegConverter: FfmpegVideoConverter? = null
     private var activeAudioProcessor: AudioProcessor? = null
     private var audioQueue: List<Uri> = emptyList()
     private var audioIndex = 0
@@ -60,7 +58,6 @@ class MainActivity : Activity() {
     private var photoQuality = 75
     private var videoReduction = 35
     private var photoOutputMime = "image/jpeg"
-    private var selectedVideoFormat = "MP4"
     private var videoEnhancementMode: String? = null
     private var isProcessing = false
 
@@ -455,18 +452,6 @@ class MainActivity : Activity() {
             }.setNegativeButton("Batal", null).show()
     }
 
-    private fun showVideoFormatSettings() {
-        val formats = arrayOf("MP4", "3GP", "AVI", "MKV", "WEBM")
-        val current = formats.indexOf(selectedVideoFormat).coerceAtLeast(0)
-        AlertDialog.Builder(this).setTitle("Format konversi video")
-            .setSingleChoiceItems(formats, current) { dialog, which ->
-                selectedVideoFormat = formats[which]
-                videoTask = "convert"
-                toast("Format tujuan dipilih: $selectedVideoFormat. Tekan PROSES untuk mulai.")
-                dialog.dismiss()
-            }.setNegativeButton("Batal", null).show()
-    }
-
     private fun showPhotoEnhancementSettings() {
         val seek = SeekBar(this).apply { max = 90; progress = 55 }
         val value = TextView(this).apply { text = "Peningkatan 55%"; setTextColor(0xFF17243A.toInt()); textSize = 16f }
@@ -545,7 +530,6 @@ class MainActivity : Activity() {
                     if (videoEnhancementMode == "offline" || videoEnhancementMode == "hybrid") startVideoEnhancementBatch()
                 }
                 "audio" -> extractAudioBatch()
-                else -> startVideoConversion(false)
             }
         }
         if (photos.isEmpty() && videos.isEmpty()) toast("Tidak ada media yang sesuai.")
@@ -916,19 +900,6 @@ class MainActivity : Activity() {
         return sample
     }
 
-    private fun startVideoConversion(compress: Boolean) {
-        if (isProcessing) { toast("Proses sedang berjalan."); return }
-        if (outputFolder == null) { toast("Pilih folder hasil terlebih dahulu."); return }
-        videoQueue = selectedFiles.filter { mediaMimeType(it).startsWith("video/") }
-        if (videoQueue.isEmpty()) { toast("Pilih satu atau beberapa video terlebih dahulu."); return }
-        compressVideoQueue = compress
-        videoIndex = 0
-        videoSuccess = 0
-        videoFailed = 0
-        if (!compress) isProcessing = true
-        convertNextVideo()
-    }
-
     private data class VideoInfo(val durationMs: Long, val bitrate: Int, val sizeBytes: Long)
 
     private fun readVideoInfo(uri: Uri): VideoInfo {
@@ -1099,67 +1070,17 @@ class MainActivity : Activity() {
 
     private fun convertNextVideo() {
         if (videoIndex >= videoQueue.size) {
-            status.text = if (compressVideoQueue) {
-                "Kompresi selesai: $videoSuccess berhasil, $videoFailed gagal. File asli tetap aman."
-            } else {
-                "Konversi $selectedVideoFormat selesai: $videoSuccess berhasil, $videoFailed gagal."
-            }
+            status.text = "Kompresi selesai: $videoSuccess berhasil, $videoFailed gagal. File asli tetap aman."
             activeProcessor = null
-            activeFfmpegConverter = null
-            if (!compressVideoQueue) isProcessing = false
             setProgress(100, "Proses video selesai")
             return
         }
+
         val uri = videoQueue[videoIndex]
         val index = videoIndex + 1
-        setProgress((videoIndex * 100) / videoQueue.size,
-            (if (compressVideoQueue) "Kompres video " else "Konversi $selectedVideoFormat ") + index + "/" + videoQueue.size)
-
-        if (!compressVideoQueue) {
-            val format = selectedVideoFormat.uppercase(java.util.Locale.US)
-            val extension = when (format) { "3GP" -> "3gp"; "AVI" -> "avi"; "MKV" -> "mkv"; "WEBM" -> "webm"; else -> "mp4" }
-            val mime = when (format) {
-                "3GP" -> "video/3gpp"
-                "AVI" -> "video/x-msvideo"
-                "MKV" -> "video/x-matroska"
-                "WEBM" -> "video/webm"
-                else -> "video/mp4"
-            }
-            val temp = File(cacheDir, "mmc_video_${System.nanoTime()}.$extension")
-            activeFfmpegConverter = FfmpegVideoConverter(
-                this,
-                onProgress = { filePercent ->
-                    val overall = ((videoIndex * 100) + filePercent) / videoQueue.size.coerceAtLeast(1)
-                    runOnUiThread { setProgress(overall, "Konversi $format $index/" + videoQueue.size) }
-                },
-                onComplete = { file ->
-                    executor.execute {
-                        val base = displayName(uri).substringBeforeLast('.', "video")
-                        val copied = copyToChosenFolder(file, "${base}_converted_$index.$extension", mime)
-                        file.delete()
-                        runOnUiThread {
-                            if (copied) videoSuccess++ else videoFailed++
-                            videoIndex++
-                            setProgress(videoIndex * 100 / videoQueue.size, "Video " + videoIndex + "/" + videoQueue.size)
-                            convertNextVideo()
-                        }
-                    }
-                },
-                onError = { message ->
-                    temp.delete()
-                    videoFailed++
-                    videoIndex++
-                    runOnUiThread {
-                        status.text = "Video $index gagal dikonversi: $message"
-                        convertNextVideo()
-                    }
-                }
-            )
-            activeFfmpegConverter?.convert(uri, temp, format)
-            return
-        }
-
         val temp = File(cacheDir, "mmc_video_${System.nanoTime()}.mp4")
+        setProgress((videoIndex * 100) / videoQueue.size, "Kompres video $index/${videoQueue.size}")
+
         activeProcessor = VideoProcessor(
             this,
             onComplete = { file ->
@@ -1167,19 +1088,21 @@ class MainActivity : Activity() {
                     val base = displayName(uri).substringBeforeLast('.', "video")
                     val originalSize = runCatching { readVideoInfo(uri).sizeBytes }.getOrDefault(0L)
                     val outputIsLarger = originalSize > 0L && file.length() >= originalSize
-                    val copied = if (outputIsLarger) false else copyToChosenFolder(file, "${base}_compressed_$index.mp4", "video/mp4")
+                    val copied = if (outputIsLarger) false else copyToChosenFolder(
+                        file, "${base}_compressed_$index.mp4", "video/mp4"
+                    )
                     file.delete()
                     runOnUiThread {
                         if (copied) videoSuccess++ else videoFailed++
                         videoIndex++
-                        setProgress(videoIndex * 100 / videoQueue.size, "Video " + videoIndex + "/" + videoQueue.size)
+                        setProgress(videoIndex * 100 / videoQueue.size, "Video $videoIndex/${videoQueue.size}")
                         convertNextVideo()
                     }
                 }
             },
             onProgress = { filePercent ->
                 val overall = ((videoIndex * 100) + filePercent) / videoQueue.size.coerceAtLeast(1)
-                setProgress(overall, "Kompres video " + index + "/" + videoQueue.size)
+                runOnUiThread { setProgress(overall, "Kompres video $index/${videoQueue.size}") }
             },
             onError = { message ->
                 temp.delete()
