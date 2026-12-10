@@ -124,6 +124,7 @@ class MainActivity : Activity() {
             "photo" -> buildPhotoPage(content)
             "video" -> buildVideoPage(content)
             "background" -> buildBackgroundPage(content)
+            "tools" -> buildToolsPage(content)
             else -> buildHomePage(content)
         }
         scroll.addView(content)
@@ -502,9 +503,21 @@ class MainActivity : Activity() {
             parent.addView(item, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
         }
     }
+    private fun buildToolsPage(parent: LinearLayout) {
+        sectionTitle(parent, "Fitur tambahan", "Fitur ini tetap tersedia dan terpisah dari alur utama.")
+        actionPanel(parent, "Hapus Background", "Hapus latar foto dengan ML Kit AI dan simpan sebagai PNG transparan.", "PILIH & HAPUS BACKGROUND") {
+            if (selectedFiles.none { mediaMimeType(it).startsWith("image/") }) chooseFiles("image/*") else removeBackgroundBatch()
+        }
+        actionPanel(parent, "Ekstrak Audio", "Ambil audio dari video dan simpan sebagai M4A.", "EKSTRAK AUDIO") { extractAudioBatch() }
+        actionPanel(parent, "Gemini AI", "Atur API key milik sendiri dan pilihan model Gemini.", "PENGATURAN GEMINI") { showGeminiSettings() }
+        actionPanel(parent, "Folder hasil", "Tentukan lokasi penyimpanan seluruh hasil pemrosesan.", "PILIH FOLDER HASIL") { chooseOutputFolder() }
+        actionPanel(parent, "Folder sumber", "Tambahkan media dari folder yang dipilih ke daftar file.", "PILIH FOLDER SUMBER") { chooseSourceFolder() }
+    }
+
     private fun buildSettingsPage(parent: LinearLayout) {
         actionPanel(parent, "Gemini AI", "API key dan pilihan model", "PENGATURAN GEMINI") { showGeminiSettings() }
         actionPanel(parent, "Folder hasil", "Lokasi penyimpanan media yang selesai diproses", "PILIH FOLDER HASIL") { chooseOutputFolder() }
+        actionPanel(parent, "Fitur tambahan", "Hapus background, ekstrak audio, dan folder sumber.", "BUKA FITUR TAMBAHAN") { currentPage = "tools"; render() }
     }
 
     private fun buildAboutPage(parent: LinearLayout) {
@@ -710,8 +723,11 @@ class MainActivity : Activity() {
         refresh()
         AlertDialog.Builder(this).setTitle("Kompres foto").setView(panel)
             .setNegativeButton("Batal", null)
-            .setPositiveButton("Mulai kompres") { _, _ -> processImages("image/jpeg", seek.progress + 10, "_compressed") }
-            .show()
+            .setPositiveButton("Simpan pengaturan") { _, _ ->
+                photoQuality = seek.progress + 10
+                photoTask = "compress"
+                toast("Pengaturan kompres foto disimpan. Tekan PROSES untuk menjalankan.")
+            }.show()
     }
 
     private fun enhancePhotosBatch() {
@@ -892,11 +908,13 @@ class MainActivity : Activity() {
         })
         refreshEstimate()
         val dialog = AlertDialog.Builder(this).setTitle("Kompres video").setView(panel)
-            .setNegativeButton("Batal", null).setPositiveButton("Mulai kompres", null).create()
+            .setNegativeButton("Batal", null).setPositiveButton("Simpan pengaturan", null).create()
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                videoReduction = compressionPercent
+                videoTask = "compress"
                 dialog.dismiss()
-                startVideoCompression(compressionPercent)
+                toast("Pengaturan kompres video disimpan. Tekan PROSES untuk menjalankan.")
             }
         }
         dialog.show()
