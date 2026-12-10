@@ -174,15 +174,15 @@ class MainActivity : Activity() {
             elevation = 8f
         }
         hero.addView(TextView(this).apply {
-            text = "◉  M C"; textSize = 36f; gravity = android.view.Gravity.CENTER
+            text = "◉  M C"; textSize = 32f; gravity = android.view.Gravity.CENTER; includeFontPadding = false
             setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFF63E9FF.toInt())
         })
         hero.addView(TextView(this).apply {
-            text = "Media Master"; textSize = 27f; gravity = android.view.Gravity.CENTER
+            text = "Media Master"; textSize = 24f; gravity = android.view.Gravity.CENTER; includeFontPadding = false
             setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt())
         })
         hero.addView(TextView(this).apply {
-            text = "Converter"; textSize = 25f; gravity = android.view.Gravity.CENTER
+            text = "Converter"; textSize = 23f; gravity = android.view.Gravity.CENTER; includeFontPadding = false
             setTypeface(null, android.graphics.Typeface.BOLD_ITALIC); setTextColor(0xFFE24BFF.toInt())
         })
         hero.addView(TextView(this).apply {
@@ -223,8 +223,10 @@ class MainActivity : Activity() {
         }
         textColumn.addView(TextView(this).apply {
             text = title
-            textSize = 14f
+            textSize = 13f
             maxLines = 2
+            includeFontPadding = false
+            gravity = android.view.Gravity.CENTER_VERTICAL
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(0xFFFFFFFF.toInt())
         })
@@ -232,13 +234,15 @@ class MainActivity : Activity() {
             text = subtitle
             textSize = 10f
             maxLines = 3
-            setLineSpacing(1f, 1f)
+            includeFontPadding = false
+            ellipsize = android.text.TextUtils.TruncateAt.END
+            setLineSpacing(0f, 1.0f)
             setTextColor(0xFFE4EDFF.toInt())
             setPadding(0, 3, 0, 0)
         })
         card.addView(textColumn, LinearLayout.LayoutParams(0, -2, 1f))
-        parent.addView(card, LinearLayout.LayoutParams(0, 104, 1f).apply {
-            setMargins(4, 4, 4, 6)
+        parent.addView(card, LinearLayout.LayoutParams(0, 112, 1f).apply {
+            setMargins(4, 5, 4, 7)
         })
     }
 
@@ -267,8 +271,8 @@ class MainActivity : Activity() {
             orientation = LinearLayout.VERTICAL; setPadding(16, 16, 16, 16)
             background = roundedBackground(0xFF131F39.toInt(), 20, 0xFF3C4F82.toInt())
         }
-        panel.addView(TextView(this).apply { text = title; textSize = 17f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt()) })
-        panel.addView(TextView(this).apply { text = description; textSize = 12f; setTextColor(0xFFB9C8E3.toInt()); setPadding(0, 6, 0, 12) })
+        panel.addView(TextView(this).apply { text = title; textSize = 16f; maxLines = 2; includeFontPadding = false; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt()) })
+        panel.addView(TextView(this).apply { text = description; textSize = 11f; maxLines = 3; ellipsize = android.text.TextUtils.TruncateAt.END; includeFontPadding = false; setTextColor(0xFFB9C8E3.toInt()); setPadding(0, 6, 0, 12) })
         panel.addView(neonButton(if (actionLabel == "PENGATURAN GEMINI") "SETUP" else if (actionLabel == "PILIH FOLDER HASIL") "PILIH" else actionLabel) { action() }, LinearLayout.LayoutParams(-1, 40))
         parent.addView(panel, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
     }
@@ -282,14 +286,14 @@ class MainActivity : Activity() {
                 background = GradientDrawable(GradientDrawable.Orientation.TL_BR, gradient).apply { cornerRadius = 16f }
             }
             box.addView(TextView(this).apply { text = icon; textSize = 42f; gravity = android.view.Gravity.CENTER; setTextColor(0xFFFFFFFF.toInt()) })
-            box.addView(TextView(this).apply { text = label; textSize = 11f; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt()) })
+            box.addView(TextView(this).apply { text = label; textSize = 10f; maxLines = 2; gravity = android.view.Gravity.CENTER; includeFontPadding = false; setTypeface(null, android.graphics.Typeface.BOLD); setTextColor(0xFFFFFFFF.toInt()) })
             return box
         }
         row.addView(sample(beforeTitle, beforeIcon, intArrayOf(0xFF24517C.toInt(),0xFF17233E.toInt())), LinearLayout.LayoutParams(0, 132, 1f).apply { setMargins(2,2,5,2) })
         row.addView(sample(afterTitle, afterIcon, intArrayOf(0xFF402080.toInt(),0xFF142A55.toInt())), LinearLayout.LayoutParams(0, 132, 1f).apply { setMargins(5,2,2,2) })
         parent.addView(row, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 10 })
         parent.addView(TextView(this).apply {
-            text = "←  SEBELUM                         SESUDAH  →"; textSize = 10f
+            text = "← SEBELUM                 SESUDAH →"; textSize = 9f; includeFontPadding = false
             gravity = android.view.Gravity.CENTER; setTextColor(0xFF9EB7E7.toInt())
             setPadding(0, 0, 0, 12)
         })
