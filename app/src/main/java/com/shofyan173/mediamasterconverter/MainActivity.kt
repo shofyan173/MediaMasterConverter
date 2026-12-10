@@ -198,13 +198,14 @@ class MainActivity : Activity() {
         val card = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(10, 10, 8, 10)
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, colors).apply {
-                cornerRadius = 18f
-                setStroke(2, 0x665EDCFF)
+            setPadding(12, 10, 10, 10)
+            background = GradientDrawable().apply {
+                setColor(colors.first())
+                cornerRadius = 14f
+                setStroke(1, 0x665EDCFF)
             }
             setOnClickListener { action() }
-            elevation = 4f
+            elevation = 3f
             isClickable = true
             isFocusable = true
         }
@@ -213,24 +214,23 @@ class MainActivity : Activity() {
             textSize = 27f
             gravity = android.view.Gravity.CENTER
             setTextColor(0xFFFFFFFF.toInt())
-            setShadowLayer(8f, 0f, 0f, 0x8855E9FF.toInt())
         }
-        card.addView(iconView, LinearLayout.LayoutParams(34, -2))
+        card.addView(iconView, LinearLayout.LayoutParams(38, 42))
         val textColumn = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = android.view.Gravity.CENTER_VERTICAL
-            setPadding(8, 0, 0, 0)
+            setPadding(9, 0, 0, 0)
         }
         textColumn.addView(TextView(this).apply {
             text = title
-            textSize = 12f
+            textSize = 14f
             maxLines = 2
             setTypeface(null, android.graphics.Typeface.BOLD)
             setTextColor(0xFFFFFFFF.toInt())
         })
         textColumn.addView(TextView(this).apply {
             text = subtitle
-            textSize = 9f
+            textSize = 10f
             maxLines = 3
             setLineSpacing(1f, 1f)
             setTextColor(0xFFE4EDFF.toInt())
@@ -298,12 +298,12 @@ class MainActivity : Activity() {
     private fun buildHomePage(parent: LinearLayout) {
         addHero(parent)
         sectionTitle(parent, "Solusi Media", "Pilih fitur yang ingin digunakan")
-        val blue = intArrayOf(0xFF0755A9.toInt(),0xFF102B72.toInt())
-        val purple = intArrayOf(0xFF7020C6.toInt(),0xFF32106F.toInt())
-        val green = intArrayOf(0xFF008C72.toInt(),0xFF064B4A.toInt())
-        val orange = intArrayOf(0xFFB65B0A.toInt(),0xFF71320B.toInt())
-        val pink = intArrayOf(0xFFB31268.toInt(),0xFF60144F.toInt())
-        val cyan = intArrayOf(0xFF087C9A.toInt(),0xFF06485D.toInt())
+        val blue = intArrayOf(0xFF0755A9.toInt())
+        val purple = intArrayOf(0xFF7020C6.toInt())
+        val green = intArrayOf(0xFF008C72.toInt())
+        val orange = intArrayOf(0xFFB65B0A.toInt())
+        val pink = intArrayOf(0xFFB31268.toInt())
+        val cyan = intArrayOf(0xFF087C9A.toInt())
         addFeatureRow(parent, Triple("▧","Konversi Foto","Ubah format JPG, PNG, WEBP"), Triple("▶","Konversi Video","Ubah video ke MP4 H.264/AAC"),
             blue,purple,{ chooseFiles(); toast("Pilih foto untuk dikonversi.") },{ chooseFiles(); toast("Pilih video untuk dikonversi.") })
         addFeatureRow(parent, Triple("⇩","Kompres Foto","Kecilkan ukuran file foto"), Triple("✦","Kompres Video","Atur kompresi & estimasi hasil"),
