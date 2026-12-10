@@ -12,10 +12,10 @@ import org.opencv.calib3d.Calib3d
 import org.opencv.core.CvType
 import org.opencv.core.Mat
 import org.opencv.core.MatOfByte
+import org.opencv.core.MatOfFloat
 import org.opencv.core.MatOfPoint
 import org.opencv.core.MatOfPoint2f
 import org.opencv.core.Point
-import org.opencv.core.Size
 import org.opencv.imgproc.Imgproc
 import org.opencv.video.Video
 import kotlin.math.atan2
@@ -67,7 +67,7 @@ class VideoStabilizer(private val context: Context) {
                 val p0 = MatOfPoint2f(*previousPoints.toArray())
                 val p1 = MatOfPoint2f()
                 val status = MatOfByte()
-                val error = Mat()
+                val error = MatOfFloat()
                 Video.calcOpticalFlowPyrLK(previous, current, p0, p1, status, error)
                 val oldPts = p0.toArray()
                 val newPts = p1.toArray()
