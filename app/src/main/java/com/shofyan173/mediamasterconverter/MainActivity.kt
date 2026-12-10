@@ -64,6 +64,7 @@ class MainActivity : Activity() {
     private var videoEnhancementMode: String? = null
     private var isProcessing = false
     private val geminiMessages = mutableListOf<Pair<String, String>>()
+    private var pendingGeminiAction: JSONObject? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -1370,6 +1371,18 @@ class MainActivity : Activity() {
             }
             chatArea.addView(wrapper)
         }
+        pendingGeminiAction?.let { action ->
+            val params = action.optJSONObject("parameters") ?: JSONObject()
+            parent.addView(TextView(this).apply {
+                text = "RENCANA GEMINI\\n" + action.optString("summary") + "\\nPengaturan: " + params.toString()
+                textSize = 12f; setTextColor(0xFFEAF2FF.toInt()); setPadding(13, 12, 13, 12)
+                background = roundedBackground(0xFF173B3A.toInt(), 14, 0xFF42DDB4.toInt())
+            }, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
+            parent.addView(neonButton("▶  JALANKAN PROSES") { executeGeminiAction() },
+                LinearLayout.LayoutParams(-1, 48).apply { bottomMargin = 8 })
+            parent.addView(neonButton("BATALKAN RENCANA") { pendingGeminiAction = null; render() },
+                LinearLayout.LayoutParams(-1, 42).apply { bottomMargin = 10 })
+        }
         parent.addView(chatArea, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 12 })
         val input = EditText(this).apply {
             hint = "Tulis pesan untuk Gemini..."; textSize = 14f; minLines = 2; maxLines = 4
@@ -1377,6 +1390,13 @@ class MainActivity : Activity() {
             setPadding(12, 10, 12, 10)
             background = roundedBackground(0xFF131F39.toInt(), 14, 0xFF405B8A.toInt())
         }
+        parent.addView(neonButton("＋  PILIH / TAMBAH FILE") { chooseFiles("*/*") },
+            LinearLayout.LayoutParams(-1, 42).apply { bottomMargin = 8 })
+        parent.addView(TextView(this).apply {
+            text = if (selectedFiles.isEmpty()) "Belum ada file dipilih." else
+                "File aktif: ${selectedFiles.size}\\n" + selectedFiles.take(8).joinToString("\\n") { "• " + displayName(it) }
+            textSize = 11f; setTextColor(0xFFB9C8E3.toInt()); setPadding(10, 8, 10, 8)
+        })
         parent.addView(input, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = 8 })
         val send = neonButton("KIRIM PESAN  ➤") { }
         send.setOnClickListener {
@@ -1391,12 +1411,45 @@ class MainActivity : Activity() {
             render()
             executor.execute {
                 try {
-                    val history = geminiMessages.takeLast(16).joinToString("\n") {
+                    val history = geminiMessages.takeLast(16).joinToString("\\n") {
                         (if (it.first == "user") "Pengguna" else "Gemini") + ": " + it.second
                     }
-                    val prompt = "Kamu adalah Gemini AI Assistant di aplikasi Media Master Converter. Jawab dalam Bahasa Indonesia dengan ramah, jelas, dan praktis. Aplikasi memiliki kompres foto/video, konversi foto, peningkatan foto/video, stabilisasi video, hapus background, dan ekstrak audio. Berikan rekomendasi pengaturan bila diminta, tetapi jangan mengaku bisa menjalankan proses atau mengubah file secara langsung. Untuk menjalankan proses, arahkan pengguna memilih fitur di beranda lalu menekan PROSES.\n\nPercakapan:\n" + history
-                    val answer = GeminiClient.generate(key, model, prompt)
-                    runOnUiThread { if (!isFinishing) { geminiMessages.add("assistant" to answer); render() } }
+                    val files = selectedFiles.map { displayName(it) + " (" + mediaMimeType(it) + ")" }
+                    val prompt = """
+Kamu pengendali tugas aplikasi Android Media Master Converter. Balas HANYA JSON valid tanpa markdown.
+Skema chat: {"type":"chat","message":"jawaban"}.
+Skema aksi: {"type":"action","action":"nama_aksi","summary":"ringkasan","parameters":{...}}.
+Aksi whitelist:
+compress_photo { "quality": integer 10..95 }
+convert_photo { "format":"image/jpeg" atau "image/png" atau "image/webp" }
+enhance_photo { "quality": integer 10..100 }
+remove_background {}
+compress_video { "reduction": integer 10..85 }
+enhance_video { "mode":"offline" }
+stabilize_video {}
+extract_audio {}
+Hanya buat aksi jika pengguna jelas meminta pemrosesan. Jika maksud belum jelas atau jenis file tidak cocok, gunakan type chat dan bertanya. Jangan pernah mengaku sudah memproses. Gunakan Bahasa Indonesia.
+File terpilih: ${files.joinToString("; ").ifBlank { "TIDAK ADA" }}
+Percakapan:
+${history}
+Pesan terbaru:
+${userText}
+""".trimIndent()
+                    val raw = GeminiClient.generate(key, model, prompt)
+                    val jsonText = raw.substringAfter("{", "").let { "{" + it.substringBeforeLast("}", "") + "}" }
+                    val parsed = JSONObject(jsonText)
+                    runOnUiThread {
+                        if (!isFinishing) {
+                            if (parsed.optString("type") == "action") {
+                                val allowed = setOf("compress_photo","convert_photo","enhance_photo","remove_background","compress_video","enhance_video","stabilize_video","extract_audio")
+                                if (parsed.optString("action") in allowed) {
+                                    pendingGeminiAction = parsed
+                                    geminiMessages.add("assistant" to ("Rencana siap: " + parsed.optString("summary") + ". Periksa lalu tekan JALANKAN PROSES."))
+                                } else geminiMessages.add("assistant" to "Aksi tersebut tidak didukung.")
+                            } else geminiMessages.add("assistant" to parsed.optString("message", "Silakan jelaskan kebutuhanmu."))
+                            render()
+                        }
+                    }
                 } catch (error: Exception) {
                     runOnUiThread {
                         if (!isFinishing) {
@@ -1414,6 +1467,45 @@ class MainActivity : Activity() {
             gravity = android.view.Gravity.CENTER; setTextColor(0xFF83DFF5.toInt())
             setPadding(8, 10, 8, 10); setOnClickListener { showGeminiSettings() }
         })
+    }
+
+    private fun executeGeminiAction() {
+        val action = pendingGeminiAction ?: return
+        if (isProcessing) { toast("Masih ada proses yang berjalan."); return }
+        val params = action.optJSONObject("parameters") ?: JSONObject()
+        val actionName = action.optString("action")
+        val photoAction = actionName in setOf("compress_photo","convert_photo","enhance_photo","remove_background")
+        val matching = selectedFiles.filter { if (photoAction) mediaMimeType(it).startsWith("image/") else mediaMimeType(it).startsWith("video/") }
+        if (matching.isEmpty()) { toast(if (photoAction) "Pilih foto terlebih dahulu." else "Pilih video terlebih dahulu."); return }
+        selectedFiles = matching
+        if (photoAction) {
+            photoTask = when(actionName) {
+                "compress_photo" -> "compress"
+                "convert_photo" -> "convert"
+                "enhance_photo" -> "enhance"
+                else -> "background"
+            }
+            if (photoTask == "compress") photoQuality = params.optInt("quality",75).coerceIn(10,95)
+            if (photoTask == "enhance") photoQuality = params.optInt("quality",65).coerceIn(10,100)
+            if (photoTask == "convert") photoOutputMime = params.optString("format","image/jpeg").takeIf { it in setOf("image/jpeg","image/png","image/webp") } ?: "image/jpeg"
+        } else {
+            videoTask = when(actionName) {
+                "compress_video" -> "compress"
+                "enhance_video" -> "enhance"
+                "stabilize_video" -> "stabilize"
+                else -> "audio"
+            }
+            if (videoTask == "compress") {
+                videoReduction = params.optInt("reduction",35).coerceIn(10,85)
+                compressionPercent = videoReduction
+            }
+            if (videoTask == "enhance") videoEnhancementMode = "offline"
+        }
+        pendingGeminiAction = null
+        currentPage = "home"
+        render()
+        toast("Gemini menerapkan perintah. Proses dimulai.")
+        startConfiguredProcessing()
     }
 
     private fun showGeminiSettings() {
