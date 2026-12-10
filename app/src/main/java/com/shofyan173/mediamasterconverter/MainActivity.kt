@@ -362,13 +362,36 @@ class MainActivity : Activity() {
                 orientation = LinearLayout.VERTICAL
                 gravity = android.view.Gravity.CENTER
                 setPadding(7, 11, 7, 11)
-                background = roundedBackground(color, 14, 0x665EDCFF)
+                val selected = when (label) {
+                    "KOMPRES FOTO" -> photoTask == "compress"
+                    "CONVERT FOTO" -> photoTask == "convert"
+                    "PERJELAS FOTO" -> photoTask == "enhance"
+                    "HAPUS BACKGROUND" -> photoTask == "background"
+                    "KOMPRES VIDEO" -> videoTask == "compress"
+                    "PERJELAS VIDEO" -> videoTask == "enhance"
+                    "STABILKAN VIDEO" -> videoTask == "stabilize"
+                    "EKSTRAK AUDIO" -> videoTask == "audio"
+                    else -> false
+                }
+                background = roundedBackground(if (selected) 0xFF075B50.toInt() else color, 14, if (selected) 0xFF42F5B3.toInt() else 0x665EDCFF)
                 minimumHeight = 76
                 isClickable = true; isFocusable = true
                 setOnClickListener { action() }
             }
             card.addView(TextView(this).apply {
-                text = label; textSize = 14f; maxLines = 2; gravity = android.view.Gravity.CENTER
+                val selected = when (label) {
+                    "KOMPRES FOTO" -> photoTask == "compress"
+                    "CONVERT FOTO" -> photoTask == "convert"
+                    "PERJELAS FOTO" -> photoTask == "enhance"
+                    "HAPUS BACKGROUND" -> photoTask == "background"
+                    "KOMPRES VIDEO" -> videoTask == "compress"
+                    "PERJELAS VIDEO" -> videoTask == "enhance"
+                    "STABILKAN VIDEO" -> videoTask == "stabilize"
+                    "EKSTRAK AUDIO" -> videoTask == "audio"
+                    else -> false
+                }
+                text = if (selected) "✓  $label" else label
+                textSize = 14f; maxLines = 2; gravity = android.view.Gravity.CENTER
                 includeFontPadding = false; setTypeface(null, android.graphics.Typeface.BOLD)
                 setTextColor(0xFFFFFFFF.toInt())
             })
@@ -384,14 +407,16 @@ class MainActivity : Activity() {
         control(videoColumn, "KOMPRES VIDEO", 0xFFB65B0A.toInt(), "Atur persen & estimasi", { showCompressionSettings() })
         control(photoColumn, "CONVERT FOTO", 0xFF7020C6.toInt(), "JPG • PNG • WEBP", { showPhotoFormatSettings() })
         control(photoColumn, "PERJELAS FOTO", 0xFFB31268.toInt(), "Atur peningkatan kualitas", { showPhotoEnhancementSettings() })
-        control(videoColumn, "PERJELAS VIDEO", 0xFF087C9A.toInt(), "Pilih metode saat menekan PROSES", { videoTask = "enhance"; videoEnhancementMode = null; toast("Jernihkan video ditambahkan. Tekan PROSES untuk memilih metode.") })
-        control(videoColumn, "STABILKAN VIDEO", 0xFF145C9A.toInt(), "Kurangi guncangan kamera", { videoTask = "stabilize"; toast("Stabilisasi video dipilih. Tekan PROSES untuk menjalankan.") })
+        control(videoColumn, "PERJELAS VIDEO", 0xFF087C9A.toInt(), "Pilih metode saat menekan PROSES", { videoTask = "enhance"; videoEnhancementMode = null; render(); toast("Jernihkan video ditambahkan. Tekan PROSES untuk memilih metode.") })
+        control(videoColumn, "STABILKAN VIDEO", 0xFF145C9A.toInt(), "Kurangi guncangan kamera", { videoTask = "stabilize"; render(); toast("Stabilisasi video dipilih. Tekan PROSES untuk menjalankan.") })
         control(photoColumn, "HAPUS BACKGROUND", 0xFFB31268.toInt(), "Gunakan foto yang sudah dipilih", {
             photoTask = "background"
+            render()
             toast("Tugas hapus background dipilih. Tekan PROSES untuk menjalankan.")
         })
         control(videoColumn, "EKSTRAK AUDIO", 0xFF087C9A.toInt(), "Gunakan video yang sudah dipilih", {
             videoTask = "audio"
+            render()
             toast("Tugas ekstrak audio dipilih. Tekan PROSES untuk menjalankan.")
         })
         columns.addView(photoColumn, LinearLayout.LayoutParams(0, -2, 1f).apply { marginEnd = 5 })
@@ -449,6 +474,7 @@ class MainActivity : Activity() {
             .setSingleChoiceItems(formats, current) { dialog, which ->
                 photoOutputMime = when (which) { 1 -> "image/png"; 2 -> "image/webp"; else -> "image/jpeg" }
                 photoTask = "convert"
+                render()
                 toast("Format foto dipilih: ${formats[which]}")
                 dialog.dismiss()
             }.setNegativeButton("Batal", null).show()
@@ -468,7 +494,7 @@ class MainActivity : Activity() {
         })
         AlertDialog.Builder(this).setTitle("Perjelas foto").setMessage("Atur tingkat peningkatan kualitas. Estimasi ukuran keluaran sekitar 1–3 MB per foto; hasil bergantung resolusi dan isi gambar.")
             .setView(panel).setNegativeButton("Batal", null)
-            .setPositiveButton("Simpan pengaturan") { _, _ -> photoQuality = seek.progress + 10; photoTask = "enhance" }
+            .setPositiveButton("Simpan pengaturan") { _, _ -> photoQuality = seek.progress + 10; photoTask = "enhance"; render() }
             .show()
     }
 
@@ -811,6 +837,7 @@ class MainActivity : Activity() {
             .setPositiveButton("Simpan pengaturan") { _, _ ->
                 photoQuality = seek.progress + 10
                 photoTask = "compress"
+                render()
                 toast("Pengaturan kompres foto disimpan. Tekan PROSES untuk menjalankan.")
             }.show()
     }
@@ -989,6 +1016,7 @@ class MainActivity : Activity() {
                 videoReduction = compressionPercent
                 videoTask = "compress"
                 dialog.dismiss()
+                render()
                 toast("Pengaturan kompres video disimpan. Tekan PROSES untuk menjalankan.")
             }
         }
