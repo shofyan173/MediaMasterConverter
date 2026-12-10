@@ -13,6 +13,7 @@ import androidx.media3.transformer.Effects
 import androidx.media3.effect.Brightness
 import androidx.media3.effect.Contrast
 import androidx.media3.effect.Presentation
+import androidx.media3.effect.MatrixTransformation
 import androidx.media3.transformer.ExportException
 import androidx.media3.transformer.ExportResult
 import androidx.media3.transformer.ProgressHolder
@@ -55,6 +56,25 @@ class VideoProcessor(
             Effects(emptyList(), listOf(Presentation.createForHeight(it)))
         }
         startExport(source, destination, targetVideoBitrate, effects)
+    }
+
+    fun stabilizeToMp4(source: Uri, destination: File) {
+        Thread {
+            try {
+                onProgress(2)
+                val stabilization = VideoStabilizer(appContext).analyze(source) { percent ->
+                    progressHandler.post { onProgress(percent.coerceIn(0, 90)) }
+                }
+                progressHandler.post {
+                    startExport(source, destination, null, Effects(emptyList(), listOf(stabilization)))
+                }
+            } catch (error: Exception) {
+                destination.delete()
+                progressHandler.post {
+                    onError(error.message ?: "Analisis stabilisasi video gagal.")
+                }
+            }
+        }.start()
     }
 
     /**
