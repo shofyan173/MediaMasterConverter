@@ -456,16 +456,15 @@ class MainActivity : Activity() {
     }
 
     private fun showVideoFormatSettings() {
-        val formats = arrayOf("MP4 (tersedia)")
+        val formats = arrayOf("MP4", "3GP", "AVI", "MKV", "WEBM")
+        val current = formats.indexOf(selectedVideoFormat).coerceAtLeast(0)
         AlertDialog.Builder(this).setTitle("Format konversi video")
-            .setItems(formats) { dialog, _ ->
-                selectedVideoFormat = "MP4"
+            .setSingleChoiceItems(formats, current) { dialog, which ->
+                selectedVideoFormat = formats[which]
                 videoTask = "convert"
-                toast("Format MP4 dipilih.")
+                toast("Format tujuan dipilih: $selectedVideoFormat. Tekan PROSES untuk mulai.")
                 dialog.dismiss()
-            }.setNegativeButton("Batal", null)
-            .setMessage("AVI, MKV, WEBM, dan 3GP belum dapat diproses oleh mesin konversi yang saat ini terpasang. Opsi tidak akan ditampilkan sebagai fitur aktif sebelum encoder format tersebut ditambahkan.")
-            .show()
+            }.setNegativeButton("Batal", null).show()
     }
 
     private fun showPhotoEnhancementSettings() {
